@@ -1,0 +1,3 @@
+(()=>{"use strict";module.exports=[14278,a=>{a.S([27607,"0021810992cb8d6b9e8b764737f4bcf795c75a4e6b,f",0,26022,"00256727d93f7e6f6a65f6da9b5c02cc6f8c3597af,f"])},27607,a=>{var b=a.i(37936),c=a.i(5246);async function d(){(await (0,c.cookies)()).delete(`__clerk_invalidate_cache_cookie_${Date.now()}`)}(0,a.i(13095).ensureServerEntryExports)([d]),(0,b.registerServerReference)(d,"0021810992cb8d6b9e8b764737f4bcf795c75a4e6b",null),a.s(["f",0,d])}];})()
+
+//# sourceMappingURL=_1wb3ds78gj1au._.js.map

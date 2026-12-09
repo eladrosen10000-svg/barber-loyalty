@@ -53,8 +53,8 @@ export default function HomePage() {
 
             <p className="text-zinc-400 text-lg leading-relaxed">
               כרטיסיית חותמות יוקרתית שנשמרת ישירות בנייד של הלקוח, מתעדכנת בסריקת
-              QR מאובטחת בדלפק, מחוברת ישירות לקביעת תור ב-Cali ומזהה לקוחות שלא
-              ביקרו כבר שבועיים.
+              QR מאובטחת בדלפק, מחוברת ישירות לקביעת תור ומזהה לקוחות שלא ביקרו
+              כבר שבועיים.
             </p>
 
             <div className="flex flex-wrap gap-4 pt-2">
@@ -77,7 +77,7 @@ export default function HomePage() {
               </Show>
 
               <Link
-                href="/card/north-barbers"
+                href="/card/matan-the-barber"
                 className="px-6 py-3.5 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 font-semibold text-base transition"
               >
                 צפייה בכרטיס לדוגמה
@@ -92,11 +92,11 @@ export default function HomePage() {
               <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-2xl bg-amber-500 text-zinc-950 flex items-center justify-center font-extrabold text-lg">
-                    ד
+                    מ
                   </div>
                   <div>
-                    <h3 className="font-bold text-lg text-white">המספרה של דניאל</h3>
-                    <p className="text-xs text-zinc-400">דניאל כהן · כרטיס חבר VIP</p>
+                    <h3 className="font-bold text-lg text-white">מתן דה ברבר</h3>
+                    <p className="text-xs text-zinc-400">מתן · כרטיס חבר VIP</p>
                   </div>
                 </div>
                 <span className="px-3 py-1 rounded-full bg-zinc-800 text-amber-400 text-xs font-semibold">
@@ -123,7 +123,7 @@ export default function HomePage() {
                       ) : isFinal ? (
                         "🎁"
                       ) : isHalfway ? (
-                        "זקן"
+                        "50%"
                       ) : (
                         idx + 1
                       )}
@@ -133,7 +133,7 @@ export default function HomePage() {
               </div>
 
               <div className="flex items-center justify-between text-xs text-zinc-400 pt-4 border-t border-zinc-800/80">
-                <span>פרס ביניים (5): עיצוב זקן חינם</span>
+                <span>פרס ביניים (5): 50% הנחה לתספורת</span>
                 <span className="text-amber-400 font-semibold">פרס סופי: תספורת חינם</span>
               </div>
             </div>
@@ -151,9 +151,9 @@ export default function HomePage() {
           </div>
           <div className="p-6 rounded-2xl bg-zinc-900/60 border border-zinc-800/80">
             <CalendarCheck className="w-6 h-6 text-amber-400 mb-3" />
-            <h3 className="font-bold text-lg mb-1.5">חיבור ישיר ל-Cali</h3>
+            <h3 className="font-bold text-lg mb-1.5">חיבור ישיר לזימון תורים</h3>
             <p className="text-sm text-zinc-400 leading-relaxed">
-              הלקוח קובע תור אצלך ב-Cali בלחיצת כפתור מתוך הכרטיסייה או מהתזכורת.
+              הלקוח קובע תור בלחיצת כפתור מתוך הכרטיסייה או מהודעת התזכורת.
             </p>
           </div>
           <div className="p-6 rounded-2xl bg-zinc-900/60 border border-zinc-800/80">

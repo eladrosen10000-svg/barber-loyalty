@@ -1,0 +1,39 @@
+{
+  "version": 3,
+  "middleware": {
+    "/": {
+      "files": [
+        "server/edge/chunks/[root-of-the-server]__1kj1os2nv3z5v._.js",
+        "server/edge/chunks/[root-of-the-server]__0av7oxxqbb51i._.js",
+        "server/edge/chunks/node_modules_next_dist_0gk0j_il2l4ah._.js",
+        "server/edge/chunks/turbopack-node_modules_next_dist_esm_build_templates_edge-wrapper_0do9vfx5v1p_x.js"
+      ],
+      "name": "middleware",
+      "page": "/",
+      "entrypoint": "server/edge/chunks/turbopack-node_modules_next_dist_esm_build_templates_edge-wrapper_0do9vfx5v1p_x.js",
+      "matchers": [
+        {
+          "regexp": "^(?:\\/(_next\\/data\\/[^/]{1,}))?(?:\\/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*))(\\.json|\\.rsc|\\.segments\\/.+\\.segment\\.rsc)?[\\/#\\?]?$",
+          "originalSource": "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)"
+        },
+        {
+          "regexp": "^(?:\\/(_next\\/data\\/[^/]{1,}))?(?:\\/(api|trpc))(.*)(\\.json|\\.rsc|\\.segments\\/.+\\.segment\\.rsc)?[\\/#\\?]?$",
+          "originalSource": "/(api|trpc)(.*)"
+        }
+      ],
+      "wasm": [],
+      "assets": [],
+      "env": {
+        "__NEXT_BUILD_ID": "r50xSEIqQ1EvX8TSfEcV5",
+        "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY": "NulAchH0at0TjhOAYFwlqlpA9h4UYPukHbHsY08l2H4=",
+        "__NEXT_PREVIEW_MODE_ID": "c792ab173e603a32c7e47a7ad14ef1a6",
+        "__NEXT_PREVIEW_MODE_ENCRYPTION_KEY": "ae8315037894539829e37fc2aee4a872bd0eb1972c8cf3dd693fd1631ae03da7",
+        "__NEXT_PREVIEW_MODE_SIGNING_KEY": "c8c731c89f6172346beae8d9e2f2fdabf579056cacc960eb348abd01440bd056"
+      }
+    }
+  },
+  "sortedMiddleware": [
+    "/"
+  ],
+  "functions": {}
+}

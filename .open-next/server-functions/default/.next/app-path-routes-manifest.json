@@ -1,0 +1,11 @@
+{
+  "/_global-error/page": "/_global-error",
+  "/_not-found/page": "/_not-found",
+  "/api/shop/route": "/api/shop",
+  "/api/stamps/route": "/api/stamps",
+  "/card/[slug]/page": "/card/[slug]",
+  "/dashboard/page": "/dashboard",
+  "/favicon.ico/route": "/favicon.ico",
+  "/page": "/",
+  "/station/[slug]/page": "/station/[slug]"
+}
