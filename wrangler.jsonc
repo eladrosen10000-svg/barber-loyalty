@@ -8,6 +8,9 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  "vars": {
+    "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_ZW5oYW5jZWQtc3RhcmZpc2gtNDc2OS5jbGVyay5hY2NvdW50cy5kZXYk",
+  },
   "d1_databases": [
     {
       "binding": "DB",
