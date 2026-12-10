@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { Show, SignInButton, UserButton } from "@clerk/nextjs";
 import { Scissors, QrCode, Sparkles, CalendarCheck, ArrowLeft } from "lucide-react";
+import SavedCardBanner from "@/components/SavedCardBanner";
 
 export default function HomePage() {
   return (
@@ -36,6 +37,8 @@ export default function HomePage() {
           </div>
         </div>
       </header>
+
+      <SavedCardBanner />
 
       {/* אזור ראשי */}
       <main className="max-w-6xl mx-auto px-6 py-20">
@@ -88,7 +91,7 @@ export default function HomePage() {
           {/* תצוגה מקדימה של הכרטיס היוקרתי */}
           <div className="relative">
             <div className="absolute -inset-4 bg-amber-500/10 blur-3xl rounded-full pointer-events-none" />
-            <div className="relative rounded-3xl border border-zinc-800 bg-linear-to-br from-zinc-900 via-zinc-950 to-zinc-900 p-7 shadow-2xl">
+            <div className="relative rounded-3xl border border-zinc-800 bg-linear-to-br from-zinc-900 via-zinc-950 to-black p-7 shadow-2xl">
               <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-2xl bg-amber-500 text-zinc-950 flex items-center justify-center font-extrabold text-lg">

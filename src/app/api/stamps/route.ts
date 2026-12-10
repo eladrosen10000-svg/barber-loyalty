@@ -10,6 +10,7 @@ import {
   addStampToCustomer,
   verifyStationToken,
 } from "@/lib/db";
+import { sendMilestonePushIfReached } from "@/lib/push";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -81,6 +82,9 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await addStampToCustomer(slug, customer.id);
+    if (result.success && result.customer && typeof result.previousStamps === "number") {
+      await sendMilestonePushIfReached(shop, result.customer, result.previousStamps);
+    }
     return NextResponse.json(result, { status: result.success ? 200 : 400 });
   }
 
@@ -94,6 +98,9 @@ export async function POST(req: NextRequest) {
       bypassCooldown: true,
       redeemFinal: Boolean(redeemFinal),
     });
+    if (result.success && !redeemFinal && result.customer && typeof result.previousStamps === "number") {
+      await sendMilestonePushIfReached(shop, result.customer, result.previousStamps);
+    }
     return NextResponse.json(result, { status: result.success ? 200 : 400 });
   }
 
@@ -112,7 +119,8 @@ export async function POST(req: NextRequest) {
     if (!updated) {
       return NextResponse.json({ error: "הלקוח לא נמצא" }, { status: 404 });
     }
-    return NextResponse.json({ success: true, customer: updated });
+    await sendMilestonePushIfReached(shop, updated.customer, updated.previousStamps);
+    return NextResponse.json({ success: true, customer: updated.customer });
   }
 
   if (action === "delete") {

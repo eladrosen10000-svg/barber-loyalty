@@ -356,12 +356,18 @@ export function calculateCustomerCadence(
 
   const firstName = customer.firstName || customer.name.split(" ")[0] || customer.name;
   const shopLabel = shop.name || "המספרה";
-  let smartMessage = `${firstName}, הדירוג מחכה לחידוש אצל ${shopLabel} — שמור לך כיסא בקליק ✂️`;
+  const remainingFinal = Math.max(0, shop.totalStamps - customer.stamps);
 
-  if (customer.stamps === shop.totalStamps - 1) {
-    smartMessage = `${firstName}, עוד תספורת אחת ו${shop.finalReward || "הפרס הגדול"} שלך! שמור תור עכשיו אצל ${shopLabel} 🎁`;
+  let smartMessage = `${firstName}, הדירוג מחכה לחידוש אצל ${shopLabel} — קבע תור בקליק והתקדם ל-${shop.finalReward || "פרס הבא"} ✂️`;
+
+  if (customer.stamps >= shop.totalStamps) {
+    smartMessage = `${firstName}, ${shop.finalReward || "הפרס הגדול"} שלך מחכה למימוש אצל ${shopLabel}! שמור תור עכשיו 🎁`;
+  } else if (customer.stamps === shop.totalStamps - 1) {
+    smartMessage = `${firstName}, עוד תספורת אחת בלבד ו${shop.finalReward || "הפרס הגדול"} שלך! שמור לך כיסא עכשיו אצל ${shopLabel} 🎁`;
   } else if (shop.halfwayReward && customer.stamps === shop.halfwayAt - 1) {
-    smartMessage = `${firstName}, עוד חותמת אחת ואתה ב-${shop.halfwayReward}! קבע תור עכשיו אצל ${shopLabel} 🔥`;
+    smartMessage = `${firstName}, עוד חותמת אחת ואתה פותח ${shop.halfwayReward}! הזמן לחדש את הדירוג אצל ${shopLabel} 🔥`;
+  } else if (shop.halfwayReward && customer.stamps >= shop.halfwayAt) {
+    smartMessage = `${firstName}, נשארו לך רק ${remainingFinal} תספורות ל${shop.finalReward || "פרס הגדול"}! הדירוג מחכה אצל ${shopLabel} ✂️`;
   } else if (isPersonal) {
     smartMessage = `${firstName}, הדירוג שלך בול על השעון (כל ${cycleDays} יום) — תפוס תור עכשיו אצל ${shopLabel} ✂️`;
   }
@@ -452,7 +458,7 @@ export async function updateCustomer(
   shopSlug: string,
   customerId: string,
   updates: { firstName?: string; lastName?: string; phone?: string; stamps?: number }
-): Promise<Customer | null> {
+): Promise<{ customer: Customer; previousStamps: number } | null> {
   const db = await getD1();
   const row = await db
     .prepare("SELECT * FROM customers WHERE id = ? AND shop_slug = ?")
@@ -461,6 +467,7 @@ export async function updateCustomer(
   if (!row) return null;
 
   const current = mapCustomer(row);
+  const previousStamps = current.stamps;
   const nextFirst = typeof updates.firstName === "string" && updates.firstName.trim() ? updates.firstName.trim() : current.firstName;
   const nextLast = typeof updates.lastName === "string" ? updates.lastName.trim() : current.lastName;
   const nextFull = `${nextFirst} ${nextLast}`.trim();
@@ -473,12 +480,15 @@ export async function updateCustomer(
     .run();
 
   return {
-    ...current,
-    name: nextFull,
-    firstName: nextFirst,
-    lastName: nextLast,
-    phone: nextPhone,
-    stamps: nextStamps,
+    previousStamps,
+    customer: {
+      ...current,
+      name: nextFull,
+      firstName: nextFirst,
+      lastName: nextLast,
+      phone: nextPhone,
+      stamps: nextStamps,
+    },
   };
 }
 
@@ -495,7 +505,7 @@ export async function addStampToCustomer(
   shopSlug: string,
   customerId: string,
   options: { bypassCooldown?: boolean; redeemFinal?: boolean } = {}
-): Promise<{ success: boolean; message: string; customer?: Customer }> {
+): Promise<{ success: boolean; message: string; customer?: Customer; previousStamps?: number }> {
   const db = await getD1();
   const shop = await getShopBySlug(shopSlug);
   const row = await db
@@ -508,6 +518,7 @@ export async function addStampToCustomer(
   }
 
   const customer = mapCustomer(row);
+  const previousStamps = customer.stamps;
   const now = new Date().toISOString();
 
   if (options.redeemFinal) {
@@ -524,7 +535,7 @@ export async function addStampToCustomer(
       .run();
 
     await recordVisit(db, customer.id, shopSlug, now);
-    return { success: true, message: "הפרס הגדול מומש! הכרטיסייה אופסה לסבב חדש.", customer };
+    return { success: true, message: "הפרס הגדול מומש! הכרטיסייה אופסה לסבב חדש.", customer, previousStamps };
   }
 
   if (!options.bypassCooldown) {
@@ -537,6 +548,7 @@ export async function addStampToCustomer(
           shop.cooldownHours - hoursSinceLast
         )} שעות.`,
         customer,
+        previousStamps,
       };
     }
   }
@@ -553,7 +565,7 @@ export async function addStampToCustomer(
     .run();
 
   await recordVisit(db, customer.id, shopSlug, now);
-  return { success: true, message: "חותמת נוספה בהצלחה!", customer };
+  return { success: true, message: "חותמת נוספה בהצלחה!", customer, previousStamps };
 }
 
 export async function savePushSubscription(
