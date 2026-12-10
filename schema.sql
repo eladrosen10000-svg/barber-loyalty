@@ -30,3 +30,25 @@ CREATE TABLE IF NOT EXISTS customers (
   last_visit_at TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS visits (
+  id TEXT PRIMARY KEY,
+  customer_id TEXT NOT NULL,
+  shop_slug TEXT NOT NULL,
+  visited_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id TEXT PRIMARY KEY,
+  customer_id TEXT NOT NULL,
+  shop_slug TEXT NOT NULL,
+  endpoint TEXT UNIQUE NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS push_logs (
+  customer_id TEXT PRIMARY KEY,
+  last_notified_at TEXT NOT NULL
+);

@@ -9,8 +9,9 @@
     "binding": "ASSETS"
   },
   "vars": {
-    "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_ZW5oYW5jZWQtc3RhcmZpc2gtNDc2OS5jbGVyay5hY2NvdW50cy5kZXYk",
-  },
+  "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_ZW5oYW5jZWQtc3RhcmZpc2gtNDc2OS5jbGVyay5hY2NvdW50cy5kZXYk",
+  "NEXT_PUBLIC_VAPID_PUBLIC_KEY": "BKyKCivBWC-6q5c5_0-5ZwDjasRnTaiRc9pcYB8pSKiPf94rjHUZ4ZMMSoSxoO2VrwoZuC5aqWQcJEp5xni1h7Y"
+},
   "d1_databases": [
     {
       "binding": "DB",

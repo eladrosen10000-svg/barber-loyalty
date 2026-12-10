@@ -12,6 +12,11 @@ const heebo = Heebo({
 export const metadata: Metadata = {
   title: "FadeClub | כרטיסיית מועדון דיגיטלית למספרות",
   description: "כרטיס נאמנות חכם ללקוחות מספרה — ללא התקנת אפליקציה",
+  manifest: "/manifest.json",
+  icons: {
+    icon: "/icon.svg",
+    apple: "/icon.svg",
+  },
 };
 
 export default function RootLayout({

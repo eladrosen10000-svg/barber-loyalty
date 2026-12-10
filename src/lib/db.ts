@@ -45,6 +45,31 @@ export interface Customer {
   createdAt: string;
 }
 
+export interface Visit {
+  id: string;
+  customerId: string;
+  shopSlug: string;
+  visitedAt: string;
+}
+
+export interface CustomerCadence {
+  cycleDays: number;
+  dueAtDays: number;
+  daysSinceLast: number;
+  isDue: boolean;
+  isPersonal: boolean;
+  smartMessage: string;
+}
+
+export interface PushSubscriptionRow {
+  id: string;
+  customerId: string;
+  shopSlug: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
 const DEMO_SHOP: Shop = {
   id: "shop-demo",
   ownerClerkId: "demo",
@@ -65,7 +90,7 @@ const DEMO_SHOP: Shop = {
   stationSecret: "fadeclub-demo-secret",
 };
 
-async function getD1(): Promise<D1Database> {
+export async function getD1(): Promise<D1Database> {
   const { env } = await getCloudflareContext({ async: true });
   return (env as { DB: D1Database }).DB;
 }
@@ -125,6 +150,12 @@ export function verifyStationToken(secret: string, token: string): boolean {
   const current = generateStationToken(secret, 0);
   const previous = generateStationToken(secret, -1);
   return token === current || token === previous;
+}
+
+export async function getAllShops(): Promise<Shop[]> {
+  const db = await getD1();
+  const rows = await db.prepare("SELECT * FROM shops").all();
+  return rows.results.map(mapShop);
 }
 
 export async function getShopBySlug(slug: string): Promise<Shop | null> {
@@ -242,6 +273,88 @@ export async function updateShop(slug: string, updates: Partial<Shop>): Promise<
   return merged;
 }
 
+async function recordVisit(db: D1Database, customerId: string, shopSlug: string, visitedAt: string) {
+  await db
+    .prepare("INSERT INTO visits (id, customer_id, shop_slug, visited_at) VALUES (?, ?, ?, ?)")
+    .bind(`vis-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`, customerId, shopSlug, visitedAt)
+    .run();
+}
+
+export async function getVisitsByShop(shopSlug: string): Promise<Visit[]> {
+  if (shopSlug === "demo") return [];
+  const db = await getD1();
+  const rows = await db
+    .prepare("SELECT * FROM visits WHERE shop_slug = ? ORDER BY visited_at ASC")
+    .bind(shopSlug)
+    .all();
+  return rows.results.map((r) => ({
+    id: String(r.id),
+    customerId: String(r.customer_id),
+    shopSlug: String(r.shop_slug),
+    visitedAt: String(r.visited_at),
+  }));
+}
+
+export function calculateCustomerCadence(
+  customer: Customer,
+  customerVisits: Visit[],
+  shop: Shop
+): CustomerCadence {
+  const sortedTimes = customerVisits
+    .map((v) => new Date(v.visitedAt).getTime())
+    .filter((t) => !Number.isNaN(t))
+    .sort((a, b) => a - b);
+
+  const intervals: number[] = [];
+  for (let i = 1; i < sortedTimes.length; i++) {
+    const diffDays = (sortedTimes[i] - sortedTimes[i - 1]) / (1000 * 60 * 60 * 24);
+    if (diffDays >= 1) {
+      intervals.push(Math.min(60, Math.max(3, diffDays)));
+    }
+  }
+
+  let cycleDays = shop.reminderDays;
+  let isPersonal = false;
+
+  if (intervals.length >= 1) {
+    isPersonal = true;
+    if (intervals.length === 1) {
+      cycleDays = Math.round(intervals[0]);
+    } else {
+      const latest = intervals[intervals.length - 1];
+      const earlierAvg =
+        intervals.slice(0, -1).reduce((a, b) => a + b, 0) / (intervals.length - 1);
+      cycleDays = Math.round(latest * 0.6 + earlierAvg * 0.4);
+    }
+  }
+
+  const dueAtDays = isPersonal ? Math.max(4, cycleDays - 1) : shop.reminderDays;
+  const daysSinceLast = Math.floor(
+    (Date.now() - new Date(customer.lastVisitAt).getTime()) / (1000 * 60 * 60 * 24)
+  );
+  const isDue = daysSinceLast >= dueAtDays;
+
+  const shopLabel = shop.name || "המספרה";
+  let smartMessage = `${customer.name}, הדירוג מחכה לחידוש אצל ${shopLabel} — שמור לך כיסא בקליק ✂️`;
+
+  if (customer.stamps === shop.totalStamps - 1) {
+    smartMessage = `${customer.name}, עוד תספורת אחת ו${shop.finalReward || "הפרס הגדול"} שלך! שמור תור עכשיו אצל ${shopLabel} 🎁`;
+  } else if (shop.halfwayReward && customer.stamps === shop.halfwayAt - 1) {
+    smartMessage = `${customer.name}, עוד חותמת אחת ואתה ב-${shop.halfwayReward}! קבע תור עכשיו אצל ${shopLabel} 🔥`;
+  } else if (isPersonal) {
+    smartMessage = `${customer.name}, הדירוג שלך בול על השעון (כל ${cycleDays} יום) — תפוס תור עכשיו אצל ${shopLabel} ✂️`;
+  }
+
+  return {
+    cycleDays,
+    dueAtDays,
+    daysSinceLast,
+    isDue,
+    isPersonal,
+    smartMessage,
+  };
+}
+
 export async function getCustomersByShop(shopSlug: string): Promise<Customer[]> {
   if (shopSlug === "demo") return [];
   const db = await getD1();
@@ -298,6 +411,7 @@ export async function registerCustomer(
     )
     .run();
 
+  await recordVisit(db, newCustomer.id, shopSlug, now);
   return newCustomer;
 }
 
@@ -333,6 +447,7 @@ export async function addStampToCustomer(
       .bind(now, customer.id)
       .run();
 
+    await recordVisit(db, customer.id, shopSlug, now);
     return { success: true, message: "הפרס הגדול מומש! הכרטיסייה אופסה לסבב חדש.", customer };
   }
 
@@ -361,5 +476,68 @@ export async function addStampToCustomer(
     .bind(customer.stamps, customer.totalVisits, now, customer.id)
     .run();
 
+  await recordVisit(db, customer.id, shopSlug, now);
   return { success: true, message: "חותמת נוספה בהצלחה!", customer };
+}
+
+export async function savePushSubscription(
+  customerId: string,
+  shopSlug: string,
+  endpoint: string,
+  p256dh: string,
+  auth: string
+) {
+  const db = await getD1();
+  const now = new Date().toISOString();
+  await db
+    .prepare(
+      `INSERT INTO push_subscriptions (id, customer_id, shop_slug, endpoint, p256dh, auth, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(endpoint) DO UPDATE SET customer_id = excluded.customer_id, p256dh = excluded.p256dh, auth = excluded.auth`
+    )
+    .bind(`sub-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`, customerId, shopSlug, endpoint, p256dh, auth, now)
+    .run();
+}
+
+export async function getPushSubscriptionsByShop(shopSlug: string): Promise<PushSubscriptionRow[]> {
+  const db = await getD1();
+  const rows = await db
+    .prepare("SELECT * FROM push_subscriptions WHERE shop_slug = ?")
+    .bind(shopSlug)
+    .all();
+  return rows.results.map((r) => ({
+    id: String(r.id),
+    customerId: String(r.customer_id),
+    shopSlug: String(r.shop_slug),
+    endpoint: String(r.endpoint),
+    p256dh: String(r.p256dh),
+    auth: String(r.auth),
+  }));
+}
+
+export async function deletePushSubscription(endpoint: string) {
+  const db = await getD1();
+  await db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(endpoint).run();
+}
+
+export async function getLastNotifiedAt(customerId: string): Promise<string | null> {
+  const db = await getD1();
+  const row = await db
+    .prepare("SELECT last_notified_at FROM push_logs WHERE customer_id = ?")
+    .bind(customerId)
+    .first<{ last_notified_at: string }>();
+  return row ? row.last_notified_at : null;
+}
+
+export async function markCustomerNotified(customerId: string) {
+  const db = await getD1();
+  const now = new Date().toISOString();
+  await db
+    .prepare(
+      `INSERT INTO push_logs (customer_id, last_notified_at)
+       VALUES (?, ?)
+       ON CONFLICT(customer_id) DO UPDATE SET last_notified_at = excluded.last_notified_at`
+    )
+    .bind(customerId, now)
+    .run();
 }

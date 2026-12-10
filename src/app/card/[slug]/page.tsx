@@ -11,6 +11,8 @@ import {
   CheckCircle2,
   AlertCircle,
   Smartphone,
+  Bell,
+  BellRing,
 } from "lucide-react";
 
 interface ShopPublic {
@@ -36,6 +38,17 @@ interface Customer {
   lastVisitAt: string;
 }
 
+function urlBase64ToUint8Array(base64String: string) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
 function CardContent() {
   const params = useParams<{ slug: string }>();
   const searchParams = useSearchParams();
@@ -49,6 +62,9 @@ function CardContent() {
   const [loading, setLoading] = useState(true);
   const [statusMsg, setStatusMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [showWalletTip, setShowWalletTip] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushLoading, setPushLoading] = useState(false);
+  const [iosTip, setIosTip] = useState(false);
 
   const storageKey = `fadeclub_phone_${slug}`;
 
@@ -70,6 +86,13 @@ function CardContent() {
   );
 
   useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+    if ("Notification" in window && Notification.permission === "granted") {
+      setPushEnabled(true);
+    }
+
     async function init() {
       try {
         const shopRes = await fetch(`/api/shop?slug=${slug}`);
@@ -95,6 +118,65 @@ function CardContent() {
     }
     init();
   }, [slug, storageKey, scannedToken, tryStampWithToken]);
+
+  async function handleEnablePush() {
+    if (!customer) return;
+
+    const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const isStandalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (navigator as unknown as { standalone?: boolean }).standalone === true;
+
+    if (isIOS && !isStandalone) {
+      setIosTip(true);
+      return;
+    }
+
+    if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      setStatusMsg({ type: "err", text: "הדפדפן הזה לא תומך בהתראות." });
+      return;
+    }
+
+    const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+    if (!vapidPublicKey) {
+      setStatusMsg({ type: "err", text: "מפתח ההתראות חסר בהגדרות." });
+      return;
+    }
+
+    setPushLoading(true);
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        setStatusMsg({ type: "err", text: "לא אושרו התראות בדפדפן. אפשר לשנות בהגדרות האתר." });
+        return;
+      }
+
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+      });
+
+      const res = await fetch("/api/push/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slug,
+          phone: customer.phone,
+          subscription: sub.toJSON(),
+        }),
+      });
+
+      if (res.ok) {
+        setPushEnabled(true);
+        setStatusMsg({ type: "ok", text: "מעולה! התזכורות החכמות הופעלו במכשיר שלך." });
+      }
+    } catch {
+      setStatusMsg({ type: "err", text: "לא הצלחנו להפעיל התראות במכשיר זה." });
+    } finally {
+      setPushLoading(false);
+    }
+  }
 
   async function handleRegister(e: React.FormEvent) {
     e.preventDefault();
@@ -185,7 +267,7 @@ function CardContent() {
                   style={{ width: logoSize, height: logoSize, backgroundColor: accent }}
                   className="rounded-2xl flex items-center justify-center font-extrabold text-xl text-zinc-950 shadow-inner"
                 >
-                  {shop.name.slice(0, 1)}
+                  {(shop.name || "F").slice(0, 1)}
                 </div>
               )}
               <div>
@@ -319,6 +401,36 @@ function CardContent() {
                     <CalendarCheck className="w-4 h-4" />
                     קבע תור עכשיו
                   </a>
+                )}
+
+                <button
+                  type="button"
+                  disabled={pushLoading}
+                  onClick={handleEnablePush}
+                  className={`w-full py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer ${
+                    pushEnabled
+                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                      : "bg-zinc-900 hover:bg-zinc-800 border-zinc-800 text-zinc-200"
+                  }`}
+                >
+                  {pushEnabled ? (
+                    <>
+                      <BellRing className="w-4 h-4" />
+                      תזכורות אוטומטיות לתור פעילות ✓
+                    </>
+                  ) : (
+                    <>
+                      <Bell className="w-4 h-4" />
+                      {pushLoading ? "מפעיל תזכורות..." : "קבל התראה כשהגיע הזמן להסתפר"}
+                    </>
+                  )}
+                </button>
+
+                {iosTip && (
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 leading-relaxed">
+                    <strong>באייפון:</strong> כדי לאפשר התראות, לחץ קודם על כפתור השיתוף למטה ←{" "}
+                    <strong>הוסף למסך הבית</strong>, פתח את הכרטיסייה מהאייקון החדש, ואז לחץ כאן שוב.
+                  </div>
                 )}
 
                 <button

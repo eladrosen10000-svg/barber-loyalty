@@ -6,6 +6,9 @@ import {
   getOrCreateShopForOwner,
   updateShop,
   getCustomersByShop,
+  getVisitsByShop,
+  getPushSubscriptionsByShop,
+  calculateCustomerCadence,
   generateStationToken,
 } from "@/lib/db";
 
@@ -59,8 +62,23 @@ export async function GET(req: NextRequest) {
   const userEmail = user?.emailAddresses?.[0]?.emailAddress;
 
   const shop = await getOrCreateShopForOwner(userId, userEmail);
-  const customers = await getCustomersByShop(shop.slug);
-  return NextResponse.json({ shop, customers });
+  const [customers, visits, subscriptions] = await Promise.all([
+    getCustomersByShop(shop.slug),
+    getVisitsByShop(shop.slug),
+    getPushSubscriptionsByShop(shop.slug),
+  ]);
+
+  const subscribedIds = new Set(subscriptions.map((s) => s.customerId));
+  const enrichedCustomers = customers.map((c) => {
+    const cVisits = visits.filter((v) => v.customerId === c.id);
+    return {
+      ...c,
+      hasPush: subscribedIds.has(c.id),
+      cadence: calculateCustomerCadence(c, cVisits, shop),
+    };
+  });
+
+  return NextResponse.json({ shop, customers: enrichedCustomers });
 }
 
 export async function PATCH(req: NextRequest) {

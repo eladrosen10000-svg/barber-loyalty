@@ -19,6 +19,7 @@ import {
   Upload,
   UserPlus,
   X,
+  BellRing,
 } from "lucide-react";
 
 interface Shop {
@@ -38,6 +39,15 @@ interface Shop {
   reminderDays: number;
 }
 
+interface CustomerCadence {
+  cycleDays: number;
+  dueAtDays: number;
+  daysSinceLast: number;
+  isDue: boolean;
+  isPersonal: boolean;
+  smartMessage: string;
+}
+
 interface Customer {
   id: string;
   name: string;
@@ -45,6 +55,8 @@ interface Customer {
   stamps: number;
   totalVisits: number;
   lastVisitAt: string;
+  hasPush?: boolean;
+  cadence?: CustomerCadence;
 }
 
 export default function DashboardPage() {
@@ -56,6 +68,7 @@ export default function DashboardPage() {
   const [savedToast, setSavedToast] = useState(false);
   const [newTeamEmail, setNewTeamEmail] = useState("");
   const [isDragging, setIsDragging] = useState(false);
+  const [pushStatus, setPushStatus] = useState("");
 
   async function loadDashboard() {
     const res = await fetch("/api/shop");
@@ -156,6 +169,22 @@ export default function DashboardPage() {
     loadDashboard();
   }
 
+  async function handleSendPushReminders(forceTest = false) {
+    setPushStatus("שולח התראות...");
+    const res = await fetch("/api/push/cron", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ forceTest }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setPushStatus(`נשלחו ${data.sent ?? 0} התראות בהצלחה!`);
+    } else {
+      setPushStatus(data.error || "שגיאה בשליחת ההתראות");
+    }
+    setTimeout(() => setPushStatus(""), 4000);
+  }
+
   function getDaysSince(isoDate: string) {
     return Math.floor((Date.now() - new Date(isoDate).getTime()) / (1000 * 60 * 60 * 24));
   }
@@ -163,13 +192,9 @@ export default function DashboardPage() {
   function buildWhatsAppLink(customer: Customer) {
     if (!shop) return "#";
     const cleanPhone = customer.phone.replace(/\D/g, "").replace(/^0/, "972");
-    const bookingText = shop.caliUrl
-      ? ` אפשר לקבוע תור בקלות כאן: ${shop.caliUrl}`
-      : "";
-    const shopLabel = shop.name ? ` מ${shop.name}` : "";
-    const barberLabel = shop.barberName || "הספר שלך";
-    const text = `היי ${customer.name}, כאן ${barberLabel}${shopLabel}! עברו כבר שבועיים מהתספורת האחרונה — הגיע הזמן לחדש את הדירוג.${bookingText}`;
-    return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`;
+    const smart = customer.cadence?.smartMessage || `היי ${customer.name}, הגיע הזמן לחדש את הדירוג!`;
+    const bookingText = shop.caliUrl ? ` קישור ישיר לתור: ${shop.caliUrl}` : "";
+    return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(smart + bookingText)}`;
   }
 
   if (!shop) {
@@ -181,7 +206,7 @@ export default function DashboardPage() {
   }
 
   const overdueCustomers = customers.filter(
-    (c) => getDaysSince(c.lastVisitAt) >= shop.reminderDays
+    (c) => c.cadence?.isDue ?? getDaysSince(c.lastVisitAt) >= shop.reminderDays
   );
 
   return (
@@ -235,12 +260,8 @@ export default function DashboardPage() {
             </p>
           </div>
           <div className="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30">
-            <p className="text-xs text-amber-300 mb-1">
-              זקוקים לתזכורת ({shop.reminderDays}+ ימים)
-            </p>
-            <p className="text-3xl font-extrabold text-amber-400">
-              {overdueCustomers.length}
-            </p>
+            <p className="text-xs text-amber-300 mb-1">הגיע הזמן שלהם לחזור (לפי אלגוריתם)</p>
+            <p className="text-3xl font-extrabold text-amber-400">{overdueCustomers.length}</p>
           </div>
         </div>
 
@@ -248,9 +269,7 @@ export default function DashboardPage() {
           <button
             onClick={() => setTab("customers")}
             className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 transition cursor-pointer ${
-              tab === "customers"
-                ? "bg-zinc-800 text-white"
-                : "text-zinc-400 hover:text-zinc-200"
+              tab === "customers" ? "bg-zinc-800 text-white" : "text-zinc-400 hover:text-zinc-200"
             }`}
           >
             <Users className="w-4 h-4" />
@@ -259,9 +278,7 @@ export default function DashboardPage() {
           <button
             onClick={() => setTab("design")}
             className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 transition cursor-pointer ${
-              tab === "design"
-                ? "bg-zinc-800 text-white"
-                : "text-zinc-400 hover:text-zinc-200"
+              tab === "design" ? "bg-zinc-800 text-white" : "text-zinc-400 hover:text-zinc-200"
             }`}
           >
             <Settings className="w-4 h-4" />
@@ -280,6 +297,30 @@ export default function DashboardPage() {
 
         {tab === "customers" && (
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-zinc-900/50 border border-zinc-800">
+              <div className="text-xs text-zinc-400">
+                האלגוריתם לומד את מרווח הימים האישי של כל לקוח ושולח התראה רק כשהגיע זמנו.
+              </div>
+              <div className="flex items-center gap-2">
+                {pushStatus && <span className="text-xs text-amber-400">{pushStatus}</span>}
+                <button
+                  type="button"
+                  onClick={() => handleSendPushReminders(false)}
+                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <BellRing className="w-4 h-4" />
+                  שלח התראות ללקוחות שהגיע זמנם
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSendPushReminders(true)}
+                  className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium transition cursor-pointer"
+                >
+                  שלח התראת בדיקה
+                </button>
+              </div>
+            </div>
+
             {customers.length === 0 ? (
               <div className="p-10 rounded-2xl border border-zinc-800 bg-zinc-900/40 text-center text-zinc-400">
                 עדיין אין לקוחות רשומים. שלח ללקוח הראשון את קישור הכרטיס!
@@ -287,8 +328,8 @@ export default function DashboardPage() {
             ) : (
               <div className="grid gap-3">
                 {customers.map((c) => {
-                  const days = getDaysSince(c.lastVisitAt);
-                  const isOverdue = days >= shop.reminderDays;
+                  const days = c.cadence?.daysSinceLast ?? getDaysSince(c.lastVisitAt);
+                  const isOverdue = c.cadence?.isDue ?? days >= shop.reminderDays;
                   const readyForFinal = c.stamps >= shop.totalStamps;
 
                   return (
@@ -297,9 +338,19 @@ export default function DashboardPage() {
                       className="p-4 rounded-2xl bg-zinc-900/70 border border-zinc-800 flex flex-wrap items-center justify-between gap-4"
                     >
                       <div className="space-y-1">
-                        <div className="flex items-center gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-bold text-base">{c.name}</span>
                           <span className="text-xs text-zinc-400">{c.phone}</span>
+                          {c.hasPush && (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-medium">
+                              התראות פעילות
+                            </span>
+                          )}
+                          {c.cadence?.isPersonal && (
+                            <span className="px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300 text-[11px]">
+                              קצב אישי: כל {c.cadence.cycleDays} יום
+                            </span>
+                          )}
                           {isOverdue && (
                             <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400 text-xs font-semibold flex items-center gap-1">
                               <Clock className="w-3 h-3" />
@@ -385,7 +436,6 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            {/* העלאת לוגו בגרירה + התאמת גודל */}
             <div className="space-y-3 p-4 rounded-2xl bg-zinc-950/70 border border-zinc-800">
               <label className="block text-xs font-semibold text-zinc-300">
                 לוגו המספרה (גרור תמונה לכאן או לחץ לבחירה מהמחשב)
@@ -540,7 +590,7 @@ export default function DashboardPage() {
 
             <div>
               <label className="block text-xs text-zinc-400 mb-1.5">
-                התראת תזכורת אחרי כמה ימים ללא תספורת?
+                ברירת מחדל לתזכורת לפני שהאלגוריתם לומד לקוח חדש (ימים)
               </label>
               <input
                 type="number"
@@ -552,7 +602,6 @@ export default function DashboardPage() {
               />
             </div>
 
-            {/* ניהול צוות (Team Emails) */}
             <div className="p-4 rounded-2xl bg-zinc-950/70 border border-zinc-800 space-y-3">
               <label className="block text-xs font-semibold text-zinc-300">
                 צוות מורשה לניהול המספרה (הוסף אימייל של שותף או ספר נוסף)
