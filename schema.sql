@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS customers (
   id TEXT PRIMARY KEY,
   shop_slug TEXT NOT NULL,
   name TEXT NOT NULL,
+  first_name TEXT NOT NULL DEFAULT '',
+  last_name TEXT NOT NULL DEFAULT '',
   phone TEXT NOT NULL,
   stamps INTEGER NOT NULL DEFAULT 1,
   total_visits INTEGER NOT NULL DEFAULT 1,

@@ -53,6 +53,8 @@ interface CustomerCadence {
 interface Customer {
   id: string;
   name: string;
+  firstName: string;
+  lastName: string;
   phone: string;
   stamps: number;
   totalVisits: number;
@@ -72,7 +74,7 @@ export default function DashboardPage() {
   const [isDragging, setIsDragging] = useState(false);
   const [pushStatus, setPushStatus] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState({ name: "", phone: "", stamps: 0 });
+  const [editForm, setEditForm] = useState({ firstName: "", lastName: "", phone: "", stamps: 0 });
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   async function loadDashboard() {
@@ -183,7 +185,8 @@ export default function DashboardPage() {
         action: "update",
         slug: shop.slug,
         customerId,
-        name: editForm.name,
+        firstName: editForm.firstName,
+        lastName: editForm.lastName,
         phone: editForm.phone,
         stamps: editForm.stamps,
       }),
@@ -230,7 +233,8 @@ export default function DashboardPage() {
   function buildWhatsAppLink(customer: Customer) {
     if (!shop) return "#";
     const cleanPhone = customer.phone.replace(/\D/g, "").replace(/^0/, "972");
-    const smart = customer.cadence?.smartMessage || `היי ${customer.name}, הגיע הזמן לחדש את הדירוג!`;
+    const first = customer.firstName || customer.name.split(" ")[0] || customer.name;
+    const smart = customer.cadence?.smartMessage || `היי ${first}, הגיע הזמן לחדש את הדירוג!`;
     const bookingText = shop.caliUrl ? ` קישור ישיר לתור: ${shop.caliUrl}` : "";
     return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(smart + bookingText)}`;
   }
@@ -440,7 +444,12 @@ export default function DashboardPage() {
                             title="עריכת לקוח"
                             onClick={() => {
                               setEditingId(isEditing ? null : c.id);
-                              setEditForm({ name: c.name, phone: c.phone, stamps: c.stamps });
+                              setEditForm({
+                                firstName: c.firstName || c.name.split(" ")[0] || "",
+                                lastName: c.lastName || c.name.split(" ").slice(1).join(" "),
+                                phone: c.phone,
+                                stamps: c.stamps,
+                              });
                             }}
                             className="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition cursor-pointer"
                           >
@@ -478,13 +487,22 @@ export default function DashboardPage() {
                       </div>
 
                       {isEditing && (
-                        <div className="pt-3 border-t border-zinc-800 grid sm:grid-cols-4 gap-3 items-end">
+                        <div className="pt-3 border-t border-zinc-800 grid sm:grid-cols-5 gap-3 items-end">
                           <div>
-                            <label className="block text-[11px] text-zinc-400 mb-1">שם</label>
+                            <label className="block text-[11px] text-zinc-400 mb-1">שם פרטי</label>
                             <input
                               type="text"
-                              value={editForm.name}
-                              onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                              value={editForm.firstName}
+                              onChange={(e) => setEditForm({ ...editForm, firstName: e.target.value })}
+                              className="w-full px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] text-zinc-400 mb-1">שם משפחה</label>
+                            <input
+                              type="text"
+                              value={editForm.lastName}
+                              onChange={(e) => setEditForm({ ...editForm, lastName: e.target.value })}
                               className="w-full px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs"
                             />
                           </div>

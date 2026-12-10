@@ -16,7 +16,7 @@ import {
   type Shop,
 } from "@/lib/db";
 
-async function getVapidKeys(): Promise<VapidKeys | null> {
+async function getServerEnv(): Promise<Record<string, string | undefined>> {
   let cfEnv: Record<string, string | undefined> = {};
   try {
     const ctx = await getCloudflareContext({ async: true });
@@ -24,10 +24,12 @@ async function getVapidKeys(): Promise<VapidKeys | null> {
   } catch {
     cfEnv = {};
   }
+  return { ...process.env, ...cfEnv };
+}
 
-  const publicKey = cfEnv.NEXT_PUBLIC_VAPID_PUBLIC_KEY || process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const privateKey = cfEnv.VAPID_PRIVATE_KEY || process.env.VAPID_PRIVATE_KEY;
-
+async function getVapidKeys(env: Record<string, string | undefined>): Promise<VapidKeys | null> {
+  const publicKey = env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  const privateKey = env.VAPID_PRIVATE_KEY;
   if (!publicKey || !privateKey) return null;
   return {
     subject: "mailto:admin@fadeclub.app",
@@ -94,7 +96,8 @@ async function sendNotificationsForShop(shop: Shop, vapid: VapidKeys, forceTest 
 }
 
 export async function POST(req: NextRequest) {
-  const vapid = await getVapidKeys();
+  const env = await getServerEnv();
+  const vapid = await getVapidKeys(env);
   if (!vapid) {
     return NextResponse.json({ error: "מפתחות VAPID חסרים בהגדרות השרת" }, { status: 500 });
   }
@@ -113,7 +116,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const secret = process.env.CRON_SECRET;
+  const env = await getServerEnv();
+  const secret = env.CRON_SECRET;
   const authHeader = req.headers.get("authorization");
   const querySecret = new URL(req.url).searchParams.get("secret");
 
@@ -121,7 +125,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const vapid = await getVapidKeys();
+  const vapid = await getVapidKeys(env);
   if (!vapid) {
     return NextResponse.json({ error: "Missing VAPID keys" }, { status: 500 });
   }

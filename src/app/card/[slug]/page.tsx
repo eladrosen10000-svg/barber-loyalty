@@ -32,10 +32,22 @@ interface ShopPublic {
 interface Customer {
   id: string;
   name: string;
+  firstName: string;
+  lastName: string;
   phone: string;
   stamps: number;
   totalVisits: number;
   lastVisitAt: string;
+}
+
+function getContrastTextColor(hex: string): string {
+  const clean = hex.replace("#", "");
+  if (clean.length !== 6) return "#09090b";
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.55 ? "#09090b" : "#ffffff";
 }
 
 function urlBase64ToUint8Array(base64String: string) {
@@ -78,7 +90,8 @@ function CardContent() {
   const [shop, setShop] = useState<ShopPublic | null>(null);
   const [vapidPublicKey, setVapidPublicKey] = useState("");
   const [customer, setCustomer] = useState<Customer | null>(null);
-  const [nameInput, setNameInput] = useState("");
+  const [firstNameInput, setFirstNameInput] = useState("");
+  const [lastNameInput, setLastNameInput] = useState("");
   const [phoneInput, setPhoneInput] = useState("");
   const [registering, setRegistering] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -203,7 +216,7 @@ function CardContent() {
 
   async function handleRegister(e: React.FormEvent) {
     e.preventDefault();
-    if (registering || !nameInput.trim() || !phoneInput.trim()) return;
+    if (registering || !firstNameInput.trim() || !lastNameInput.trim() || !phoneInput.trim()) return;
 
     setRegistering(true);
     try {
@@ -213,7 +226,8 @@ function CardContent() {
         body: JSON.stringify({
           action: "register",
           slug,
-          name: nameInput.trim(),
+          firstName: firstNameInput.trim(),
+          lastName: lastNameInput.trim(),
           phone: phoneInput.trim(),
         }),
       });
@@ -251,6 +265,7 @@ function CardContent() {
   }
 
   const accent = shop.accentColor || "#d97706";
+  const ctaTextColor = getContrastTextColor(accent);
   const logoSize = shop.logoSize || 52;
   const stamps = customer?.stamps ?? 0;
   const remainingForFinal = Math.max(0, shop.totalStamps - stamps);
@@ -296,8 +311,8 @@ function CardContent() {
                 />
               ) : (
                 <div
-                  style={{ width: logoSize, height: logoSize, backgroundColor: accent }}
-                  className="rounded-2xl flex items-center justify-center font-extrabold text-xl text-zinc-950 shadow-inner"
+                  style={{ width: logoSize, height: logoSize, backgroundColor: accent, color: ctaTextColor }}
+                  className="rounded-2xl flex items-center justify-center font-extrabold text-xl shadow-inner"
                 >
                   {(shop.name || "F").slice(0, 1)}
                 </div>
@@ -327,16 +342,29 @@ function CardContent() {
                 <strong style={{ color: accent }}>{shop.finalReward}</strong>.
               </div>
 
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1.5">שם מלא</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="לדוגמה: עומר אדם"
-                  value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white text-sm focus:outline-none focus:border-amber-500"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1.5">שם פרטי</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="לדוגמה: עומר"
+                    value={firstNameInput}
+                    onChange={(e) => setFirstNameInput(e.target.value)}
+                    className="w-full px-3.5 py-3 rounded-xl bg-zinc-900 border border-zinc-700 text-white text-sm focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1.5">שם משפחה</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="לדוגמה: כהן"
+                    value={lastNameInput}
+                    onChange={(e) => setLastNameInput(e.target.value)}
+                    className="w-full px-3.5 py-3 rounded-xl bg-zinc-900 border border-zinc-700 text-white text-sm focus:outline-none focus:border-amber-500"
+                  />
+                </div>
               </div>
 
               <div>
@@ -347,15 +375,15 @@ function CardContent() {
                   placeholder="050-0000000"
                   value={phoneInput}
                   onChange={(e) => setPhoneInput(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white text-sm focus:outline-none focus:border-amber-500"
+                  className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-700 text-white text-sm focus:outline-none focus:border-amber-500"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={registering}
-                className="w-full py-3.5 rounded-2xl font-bold text-zinc-950 text-sm transition cursor-pointer disabled:opacity-60"
-                style={{ backgroundColor: accent }}
+                className="w-full py-3.5 rounded-2xl font-bold text-sm border border-white/20 shadow-lg hover:brightness-110 active:scale-[0.98] transition cursor-pointer disabled:opacity-60"
+                style={{ backgroundColor: accent, color: ctaTextColor, boxShadow: `0 10px 25px -5px ${accent}55` }}
               >
                 {registering ? "מתחבר..." : "הוצא כרטיס VIP / התחבר"}
               </button>
@@ -427,8 +455,8 @@ function CardContent() {
                     href={shop.caliUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full py-3.5 rounded-2xl font-bold text-zinc-950 text-sm flex items-center justify-center gap-2 transition"
-                    style={{ backgroundColor: accent }}
+                    className="w-full py-3.5 rounded-2xl font-bold text-sm border border-white/20 shadow-lg hover:brightness-110 active:scale-[0.98] flex items-center justify-center gap-2 transition"
+                    style={{ backgroundColor: accent, color: ctaTextColor, boxShadow: `0 10px 25px -5px ${accent}55` }}
                   >
                     <CalendarCheck className="w-4 h-4" />
                     קבע תור עכשיו
@@ -442,7 +470,7 @@ function CardContent() {
                   className={`w-full py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer ${
                     pushEnabled
                       ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                      : "bg-zinc-900 hover:bg-zinc-800 border-zinc-800 text-zinc-200"
+                      : "bg-zinc-900 hover:bg-zinc-800 border-zinc-700 text-zinc-100"
                   }`}
                 >
                   {pushEnabled ? (

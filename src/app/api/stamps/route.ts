@@ -41,23 +41,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "המספרה לא נמצאה" }, { status: 404 });
   }
 
-  // 1. הרשמה או התחברות אוטומטית לפי מספר טלפון קיים
   if (action === "register") {
-    const { name, phone } = body;
-    if (!name || !phone) {
-      return NextResponse.json({ error: "יש למלא שם ומספר טלפון" }, { status: 400 });
+    const { firstName, lastName, name, phone } = body;
+    const fName = (firstName || name || "").trim();
+    const lName = (lastName || "").trim();
+    if (!fName || !phone) {
+      return NextResponse.json({ error: "יש למלא שם פרטי ומספר טלפון" }, { status: 400 });
     }
-    const { customer, isNew } = await registerCustomer(slug, name, phone);
+    const { customer, isNew } = await registerCustomer(slug, fName, lName, phone);
     return NextResponse.json({
       success: true,
       message: isNew
         ? "הכרטיס נוצר בהצלחה! קיבלת חותמת מתנה ראשונה."
-        : `ברוך שובך, ${customer.name}! התחברת לכרטיסייה הקיימת שלך.`,
+        : `ברוך שובך, ${customer.firstName}! התחברת לכרטיסייה הקיימת שלך.`,
       customer,
     });
   }
 
-  // 2. סריקת קוד QR מתחלף מעמדת הדלפק
   if (action === "scan") {
     const { phone, token } = body;
     if (!phone || !token) {
@@ -84,7 +84,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(result, { status: result.success ? 200 : 400 });
   }
 
-  // 3. הוספת חותמת ידנית או מימוש פרס מתוך דשבורד הספר
   if (action === "manual") {
     const { userId } = await auth();
     if (!userId) {
@@ -98,21 +97,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(result, { status: result.success ? 200 : 400 });
   }
 
-  // 4. עריכת פרטי לקוח מהדשבורד
   if (action === "update") {
     const { userId } = await auth();
     if (!userId) {
       return NextResponse.json({ error: "אין הרשאה" }, { status: 401 });
     }
-    const { customerId, name, phone, stamps } = body;
-    const updated = await updateCustomer(slug, customerId, { name, phone, stamps: Number(stamps) });
+    const { customerId, firstName, lastName, phone, stamps } = body;
+    const updated = await updateCustomer(slug, customerId, {
+      firstName,
+      lastName,
+      phone,
+      stamps: Number(stamps),
+    });
     if (!updated) {
       return NextResponse.json({ error: "הלקוח לא נמצא" }, { status: 404 });
     }
     return NextResponse.json({ success: true, customer: updated });
   }
 
-  // 5. מחיקת לקוח מהדשבורד
   if (action === "delete") {
     const { userId } = await auth();
     if (!userId) {

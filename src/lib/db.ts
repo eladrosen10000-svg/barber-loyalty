@@ -37,6 +37,8 @@ export interface Customer {
   id: string;
   shopSlug: string;
   name: string;
+  firstName: string;
+  lastName: string;
   phone: string;
   stamps: number;
   totalVisits: number;
@@ -132,10 +134,20 @@ function mapShop(row: Record<string, unknown>): Shop {
 }
 
 function mapCustomer(row: Record<string, unknown>): Customer {
+  const fullName = String(row.name || "").trim();
+  const rawFirst = String(row.first_name || "").trim();
+  const rawLast = String(row.last_name || "").trim();
+  const parts = fullName.split(/\s+/);
+  const firstName = rawFirst || parts[0] || "";
+  const lastName = rawLast || (rawFirst ? "" : parts.slice(1).join(" "));
+  const displayName = `${firstName} ${lastName}`.trim() || fullName;
+
   return {
     id: String(row.id),
     shopSlug: String(row.shop_slug),
-    name: String(row.name),
+    name: displayName,
+    firstName,
+    lastName,
     phone: String(row.phone),
     stamps: Number(row.stamps ?? 0),
     totalVisits: Number(row.total_visits ?? 0),
@@ -342,15 +354,16 @@ export function calculateCustomerCadence(
   );
   const isDue = daysSinceLast >= dueAtDays;
 
+  const firstName = customer.firstName || customer.name.split(" ")[0] || customer.name;
   const shopLabel = shop.name || "המספרה";
-  let smartMessage = `${customer.name}, הדירוג מחכה לחידוש אצל ${shopLabel} — שמור לך כיסא בקליק ✂️`;
+  let smartMessage = `${firstName}, הדירוג מחכה לחידוש אצל ${shopLabel} — שמור לך כיסא בקליק ✂️`;
 
   if (customer.stamps === shop.totalStamps - 1) {
-    smartMessage = `${customer.name}, עוד תספורת אחת ו${shop.finalReward || "הפרס הגדול"} שלך! שמור תור עכשיו אצל ${shopLabel} 🎁`;
+    smartMessage = `${firstName}, עוד תספורת אחת ו${shop.finalReward || "הפרס הגדול"} שלך! שמור תור עכשיו אצל ${shopLabel} 🎁`;
   } else if (shop.halfwayReward && customer.stamps === shop.halfwayAt - 1) {
-    smartMessage = `${customer.name}, עוד חותמת אחת ואתה ב-${shop.halfwayReward}! קבע תור עכשיו אצל ${shopLabel} 🔥`;
+    smartMessage = `${firstName}, עוד חותמת אחת ואתה ב-${shop.halfwayReward}! קבע תור עכשיו אצל ${shopLabel} 🔥`;
   } else if (isPersonal) {
-    smartMessage = `${customer.name}, הדירוג שלך בול על השעון (כל ${cycleDays} יום) — תפוס תור עכשיו אצל ${shopLabel} ✂️`;
+    smartMessage = `${firstName}, הדירוג שלך בול על השעון (כל ${cycleDays} יום) — תפוס תור עכשיו אצל ${shopLabel} ✂️`;
   }
 
   return {
@@ -382,7 +395,8 @@ export async function getCustomerByPhone(shopSlug: string, phone: string): Promi
 
 export async function registerCustomer(
   shopSlug: string,
-  name: string,
+  firstName: string,
+  lastName: string,
   phone: string
 ): Promise<{ customer: Customer; isNew: boolean }> {
   const existing = await getCustomerByPhone(shopSlug, phone);
@@ -392,10 +406,16 @@ export async function registerCustomer(
 
   const db = await getD1();
   const now = new Date().toISOString();
+  const cleanFirst = firstName.trim();
+  const cleanLast = lastName.trim();
+  const fullName = `${cleanFirst} ${cleanLast}`.trim();
+
   const newCustomer: Customer = {
     id: `cust-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`,
     shopSlug,
-    name: name.trim(),
+    name: fullName,
+    firstName: cleanFirst,
+    lastName: cleanLast,
     phone: phone.trim(),
     stamps: 1,
     totalVisits: 1,
@@ -406,13 +426,15 @@ export async function registerCustomer(
 
   await db
     .prepare(
-      `INSERT INTO customers (id, shop_slug, name, phone, stamps, total_visits, halfway_claimed, last_visit_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO customers (id, shop_slug, name, first_name, last_name, phone, stamps, total_visits, halfway_claimed, last_visit_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       newCustomer.id,
       newCustomer.shopSlug,
       newCustomer.name,
+      newCustomer.firstName,
+      newCustomer.lastName,
       newCustomer.phone,
       newCustomer.stamps,
       newCustomer.totalVisits,
@@ -429,7 +451,7 @@ export async function registerCustomer(
 export async function updateCustomer(
   shopSlug: string,
   customerId: string,
-  updates: { name?: string; phone?: string; stamps?: number }
+  updates: { firstName?: string; lastName?: string; phone?: string; stamps?: number }
 ): Promise<Customer | null> {
   const db = await getD1();
   const row = await db
@@ -439,16 +461,25 @@ export async function updateCustomer(
   if (!row) return null;
 
   const current = mapCustomer(row);
-  const nextName = typeof updates.name === "string" && updates.name.trim() ? updates.name.trim() : current.name;
+  const nextFirst = typeof updates.firstName === "string" && updates.firstName.trim() ? updates.firstName.trim() : current.firstName;
+  const nextLast = typeof updates.lastName === "string" ? updates.lastName.trim() : current.lastName;
+  const nextFull = `${nextFirst} ${nextLast}`.trim();
   const nextPhone = typeof updates.phone === "string" && updates.phone.trim() ? updates.phone.trim() : current.phone;
   const nextStamps = typeof updates.stamps === "number" && !Number.isNaN(updates.stamps) ? Math.max(0, updates.stamps) : current.stamps;
 
   await db
-    .prepare("UPDATE customers SET name = ?, phone = ?, stamps = ? WHERE id = ? AND shop_slug = ?")
-    .bind(nextName, nextPhone, nextStamps, customerId, shopSlug)
+    .prepare("UPDATE customers SET name = ?, first_name = ?, last_name = ?, phone = ?, stamps = ? WHERE id = ? AND shop_slug = ?")
+    .bind(nextFull, nextFirst, nextLast, nextPhone, nextStamps, customerId, shopSlug)
     .run();
 
-  return { ...current, name: nextName, phone: nextPhone, stamps: nextStamps };
+  return {
+    ...current,
+    name: nextFull,
+    firstName: nextFirst,
+    lastName: nextLast,
+    phone: nextPhone,
+    stamps: nextStamps,
+  };
 }
 
 export async function deleteCustomer(shopSlug: string, customerId: string): Promise<boolean> {
