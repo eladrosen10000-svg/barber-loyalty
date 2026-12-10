@@ -13,6 +13,8 @@ import {
   Smartphone,
   Bell,
   BellRing,
+  Download,
+  Wallet,
 } from "lucide-react";
 
 interface ShopPublic {
@@ -38,6 +40,11 @@ interface Customer {
   stamps: number;
   totalVisits: number;
   lastVisitAt: string;
+}
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
 function getContrastTextColor(hex: string): string {
@@ -101,6 +108,13 @@ function CardContent() {
   const [pushLoading, setPushLoading] = useState(false);
   const [iosTip, setIosTip] = useState(false);
 
+  const [isAndroid, setIsAndroid] = useState(false);
+  const [isIOS, setIsIOS] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [showIosInstallGuide, setShowIosInstallGuide] = useState(false);
+  const [walletLoading, setWalletLoading] = useState(false);
+
   const storageKey = `fadeclub_phone_${slug}`;
 
   const tryStampWithToken = useCallback(
@@ -121,11 +135,39 @@ function CardContent() {
   );
 
   useEffect(() => {
+    const androidDetected = /Android/i.test(navigator.userAgent);
+    const iosDetected = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const standaloneDetected =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (navigator as unknown as { standalone?: boolean }).standalone === true;
+
+    setIsAndroid(androidDetected);
+    setIsIOS(iosDetected);
+    setIsStandalone(standaloneDetected);
+
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+
+    const handleAppInstalled = () => {
+      setInstallPrompt(null);
+      setIsStandalone(true);
+    };
+
+    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    window.addEventListener("appinstalled", handleAppInstalled);
+
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    }
-    if ("Notification" in window && Notification.permission === "granted") {
-      setPushEnabled(true);
+      navigator.serviceWorker
+        .register("/sw.js")
+        .then(async (reg) => {
+          if ("PushManager" in window && Notification.permission === "granted") {
+            const sub = await reg.pushManager.getSubscription();
+            if (sub) setPushEnabled(true);
+          }
+        })
+        .catch(() => {});
     }
 
     async function init() {
@@ -153,15 +195,65 @@ function CardContent() {
       }
     }
     init();
+
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", handleAppInstalled);
+    };
   }, [slug, storageKey, scannedToken, tryStampWithToken]);
+
+  async function handleAutoInstall() {
+    if (isIOS) {
+      setShowIosInstallGuide((prev) => !prev);
+      return;
+    }
+
+    if (installPrompt) {
+      await installPrompt.prompt();
+      const { outcome } = await installPrompt.userChoice;
+      if (outcome === "accepted") {
+        setInstallPrompt(null);
+        setIsStandalone(true);
+      }
+      return;
+    }
+
+    setStatusMsg({
+      type: "ok",
+      text: "כדי להתקין בלחיצה אחת, פתח בדפדפן Chrome ולחץ על 'התקן אפליקציה' בתפריט הדפדפן.",
+    });
+  }
+
+  async function handleAddToGoogleWallet() {
+    if (!customer) return;
+    setWalletLoading(true);
+    try {
+      const res = await fetch("/api/wallet/google", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug, phone: customer.phone }),
+      });
+      const data = await res.json();
+      if (res.ok && data.saveUrl) {
+        window.location.href = data.saveUrl;
+      } else {
+        setStatusMsg({
+          type: "err",
+          text: data.error || "Google Wallet עדיין לא הוגדר במערכת.",
+        });
+      }
+    } catch {
+      setStatusMsg({
+        type: "err",
+        text: "אירעה שגיאה בחיבור ל-Google Wallet.",
+      });
+    } finally {
+      setWalletLoading(false);
+    }
+  }
 
   async function handleEnablePush() {
     if (!customer) return;
-
-    const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-    const isStandalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (navigator as unknown as { standalone?: boolean }).standalone === true;
 
     if (isIOS && !isStandalone) {
       setIosTip(true);
@@ -270,10 +362,42 @@ function CardContent() {
   const stamps = customer?.stamps ?? 0;
   const remainingForFinal = Math.max(0, shop.totalStamps - stamps);
   const reachedFinal = stamps >= shop.totalStamps;
+  const showInstallBadge = !isStandalone && (isAndroid || isIOS || Boolean(installPrompt));
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-md space-y-5">
+      <div className="w-full max-w-md space-y-4">
+        {showInstallBadge && (
+          <div className="space-y-2">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleAutoInstall}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold shadow-lg border border-white/25 hover:brightness-110 active:scale-95 transition cursor-pointer animate-pulse"
+                style={{
+                  backgroundColor: accent,
+                  color: ctaTextColor,
+                  boxShadow: `0 6px 20px -4px ${accent}99`,
+                }}
+              >
+                <Download className="w-3.5 h-3.5" />
+                התקן אפליקציה
+              </button>
+            </div>
+
+            {isIOS && showIosInstallGuide && (
+              <div className="p-3.5 rounded-2xl bg-zinc-900 border border-amber-500/40 text-xs text-zinc-200 leading-relaxed">
+                <strong className="block mb-1" style={{ color: accent }}>
+                  התקנה מהירה באייפון (2 צעדים):
+                </strong>
+                1. לחץ על כפתור השיתוף בתחתית המסך (הריבוע עם החץ למעלה).
+                <br />
+                2. גלול ובחר <strong>&quot;הוסף למסך הבית&quot;</strong> ← <strong>הוסף</strong>.
+              </div>
+            )}
+          </div>
+        )}
+
         {statusMsg && (
           <div
             className={`p-3.5 rounded-2xl border flex items-center gap-3 text-sm font-medium ${
@@ -463,6 +587,18 @@ function CardContent() {
                   </a>
                 )}
 
+                {isAndroid && (
+                  <button
+                    type="button"
+                    disabled={walletLoading}
+                    onClick={handleAddToGoogleWallet}
+                    className="w-full py-3 rounded-2xl bg-zinc-950 hover:bg-zinc-900 border border-zinc-700 text-white text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
+                  >
+                    <Wallet className="w-4 h-4" />
+                    {walletLoading ? "פותח Google Wallet..." : "הוסף ל-Google Wallet"}
+                  </button>
+                )}
+
                 <button
                   type="button"
                   disabled={pushLoading}
@@ -493,17 +629,19 @@ function CardContent() {
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => setShowWalletTip((prev) => !prev)}
-                  className="w-full py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 text-xs font-medium flex items-center justify-center gap-2 transition cursor-pointer"
-                >
-                  <Smartphone className="w-4 h-4" />
-                  שמור במסך הבית (גישה מהירה כמו בארנק)
-                </button>
+                {!isStandalone && (
+                  <button
+                    type="button"
+                    onClick={() => setShowWalletTip((prev) => !prev)}
+                    className="w-full py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 text-xs font-medium flex items-center justify-center gap-2 transition cursor-pointer"
+                  >
+                    <Smartphone className="w-4 h-4" />
+                    שמור במסך הבית (גישה מהירה כמו בארנק)
+                  </button>
+                )}
               </div>
 
-              {showWalletTip && (
+              {!isStandalone && showWalletTip && (
                 <div className="mt-3 p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-400 leading-relaxed">
                   <strong className="text-zinc-200 block mb-1">איך שומרים בלחיצה אחת?</strong>
                   באייפון (Safari): לחץ על כפתור השיתוף למטה ← <strong>הוסף למסך הבית</strong>.
