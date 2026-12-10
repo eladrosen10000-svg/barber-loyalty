@@ -95,6 +95,14 @@ export async function getD1(): Promise<D1Database> {
   return (env as { DB: D1Database }).DB;
 }
 
+function normalizePhone(phone: string): string {
+  let digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("972")) {
+    digits = "0" + digits.slice(3);
+  }
+  return digits;
+}
+
 function mapShop(row: Record<string, unknown>): Shop {
   let teamEmails: string[] = [];
   try {
@@ -366,23 +374,26 @@ export async function getCustomersByShop(shopSlug: string): Promise<Customer[]> 
 }
 
 export async function getCustomerByPhone(shopSlug: string, phone: string): Promise<Customer | null> {
-  const clean = phone.replace(/\D/g, "");
+  const clean = normalizePhone(phone);
+  if (!clean) return null;
   const customers = await getCustomersByShop(shopSlug);
-  return customers.find((c) => c.phone.replace(/\D/g, "") === clean) || null;
+  return customers.find((c) => normalizePhone(c.phone) === clean) || null;
 }
 
 export async function registerCustomer(
   shopSlug: string,
   name: string,
   phone: string
-): Promise<Customer> {
+): Promise<{ customer: Customer; isNew: boolean }> {
   const existing = await getCustomerByPhone(shopSlug, phone);
-  if (existing) return existing;
+  if (existing) {
+    return { customer: existing, isNew: false };
+  }
 
   const db = await getD1();
   const now = new Date().toISOString();
   const newCustomer: Customer = {
-    id: `cust-${Date.now()}`,
+    id: `cust-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`,
     shopSlug,
     name: name.trim(),
     phone: phone.trim(),
@@ -412,7 +423,41 @@ export async function registerCustomer(
     .run();
 
   await recordVisit(db, newCustomer.id, shopSlug, now);
-  return newCustomer;
+  return { customer: newCustomer, isNew: true };
+}
+
+export async function updateCustomer(
+  shopSlug: string,
+  customerId: string,
+  updates: { name?: string; phone?: string; stamps?: number }
+): Promise<Customer | null> {
+  const db = await getD1();
+  const row = await db
+    .prepare("SELECT * FROM customers WHERE id = ? AND shop_slug = ?")
+    .bind(customerId, shopSlug)
+    .first();
+  if (!row) return null;
+
+  const current = mapCustomer(row);
+  const nextName = typeof updates.name === "string" && updates.name.trim() ? updates.name.trim() : current.name;
+  const nextPhone = typeof updates.phone === "string" && updates.phone.trim() ? updates.phone.trim() : current.phone;
+  const nextStamps = typeof updates.stamps === "number" && !Number.isNaN(updates.stamps) ? Math.max(0, updates.stamps) : current.stamps;
+
+  await db
+    .prepare("UPDATE customers SET name = ?, phone = ?, stamps = ? WHERE id = ? AND shop_slug = ?")
+    .bind(nextName, nextPhone, nextStamps, customerId, shopSlug)
+    .run();
+
+  return { ...current, name: nextName, phone: nextPhone, stamps: nextStamps };
+}
+
+export async function deleteCustomer(shopSlug: string, customerId: string): Promise<boolean> {
+  const db = await getD1();
+  await db.prepare("DELETE FROM visits WHERE customer_id = ? AND shop_slug = ?").bind(customerId, shopSlug).run();
+  await db.prepare("DELETE FROM push_subscriptions WHERE customer_id = ? AND shop_slug = ?").bind(customerId, shopSlug).run();
+  await db.prepare("DELETE FROM push_logs WHERE customer_id = ?").bind(customerId).run();
+  await db.prepare("DELETE FROM customers WHERE id = ? AND shop_slug = ?").bind(customerId, shopSlug).run();
+  return true;
 }
 
 export async function addStampToCustomer(

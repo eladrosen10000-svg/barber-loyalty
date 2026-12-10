@@ -1,6 +1,7 @@
 // src/app/api/shop/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { auth, currentUser } from "@clerk/nextjs/server";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import {
   getShopBySlug,
   getOrCreateShopForOwner,
@@ -11,6 +12,17 @@ import {
   calculateCustomerCadence,
   generateStationToken,
 } from "@/lib/db";
+
+async function getPublicVapidKey(): Promise<string> {
+  let cfEnv: Record<string, string | undefined> = {};
+  try {
+    const ctx = await getCloudflareContext({ async: true });
+    cfEnv = ctx.env as Record<string, string | undefined>;
+  } catch {
+    cfEnv = {};
+  }
+  return cfEnv.NEXT_PUBLIC_VAPID_PUBLIC_KEY || process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "";
+}
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -36,7 +48,9 @@ export async function GET(req: NextRequest) {
     if (!shop) {
       return NextResponse.json({ error: "המספרה לא נמצאה" }, { status: 404 });
     }
+    const vapidPublicKey = await getPublicVapidKey();
     return NextResponse.json({
+      vapidPublicKey,
       shop: {
         slug: shop.slug,
         name: shop.name,

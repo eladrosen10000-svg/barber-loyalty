@@ -49,6 +49,26 @@ function urlBase64ToUint8Array(base64String: string) {
   return outputArray;
 }
 
+function getSavedPhone(key: string): string | null {
+  try {
+    const fromLs = localStorage.getItem(key);
+    if (fromLs) return fromLs;
+  } catch {
+    // ignore
+  }
+  const match = document.cookie.match(new RegExp(`(?:^|; )${key}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+function persistPhone(key: string, phone: string) {
+  try {
+    localStorage.setItem(key, phone);
+  } catch {
+    // ignore
+  }
+  document.cookie = `${key}=${encodeURIComponent(phone)}; max-age=31536000; path=/; SameSite=Lax`;
+}
+
 function CardContent() {
   const params = useParams<{ slug: string }>();
   const searchParams = useSearchParams();
@@ -56,9 +76,11 @@ function CardContent() {
   const scannedToken = searchParams.get("token");
 
   const [shop, setShop] = useState<ShopPublic | null>(null);
+  const [vapidPublicKey, setVapidPublicKey] = useState("");
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [nameInput, setNameInput] = useState("");
   const [phoneInput, setPhoneInput] = useState("");
+  const [registering, setRegistering] = useState(false);
   const [loading, setLoading] = useState(true);
   const [statusMsg, setStatusMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [showWalletTip, setShowWalletTip] = useState(false);
@@ -98,8 +120,9 @@ function CardContent() {
         const shopRes = await fetch(`/api/shop?slug=${slug}`);
         const shopData = await shopRes.json();
         if (shopData.shop) setShop(shopData.shop);
+        if (shopData.vapidPublicKey) setVapidPublicKey(shopData.vapidPublicKey);
 
-        const savedPhone = localStorage.getItem(storageKey);
+        const savedPhone = getSavedPhone(storageKey);
         if (savedPhone) {
           const custRes = await fetch(
             `/api/stamps?slug=${slug}&phone=${encodeURIComponent(savedPhone)}`
@@ -137,9 +160,9 @@ function CardContent() {
       return;
     }
 
-    const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-    if (!vapidPublicKey) {
-      setStatusMsg({ type: "err", text: "מפתח ההתראות חסר בהגדרות." });
+    const publicKey = vapidPublicKey || process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "";
+    if (!publicKey) {
+      setStatusMsg({ type: "err", text: "מפתח ההתראות חסר בהגדרות השרת." });
       return;
     }
 
@@ -154,7 +177,7 @@ function CardContent() {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+        applicationServerKey: urlBase64ToUint8Array(publicKey),
       });
 
       const res = await fetch("/api/push/subscribe", {
@@ -180,25 +203,34 @@ function CardContent() {
 
   async function handleRegister(e: React.FormEvent) {
     e.preventDefault();
-    if (!nameInput.trim() || !phoneInput.trim()) return;
+    if (registering || !nameInput.trim() || !phoneInput.trim()) return;
 
-    const res = await fetch("/api/stamps", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "register",
-        slug,
-        name: nameInput.trim(),
-        phone: phoneInput.trim(),
-      }),
-    });
-    const data = await res.json();
-    if (data.customer) {
-      localStorage.setItem(storageKey, data.customer.phone);
-      setCustomer(data.customer);
-      setStatusMsg({ type: "ok", text: data.message });
-    } else {
-      setStatusMsg({ type: "err", text: data.error || "שגיאה בהרשמה" });
+    setRegistering(true);
+    try {
+      const res = await fetch("/api/stamps", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "register",
+          slug,
+          name: nameInput.trim(),
+          phone: phoneInput.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (data.customer) {
+        persistPhone(storageKey, data.customer.phone);
+        setCustomer(data.customer);
+        if (scannedToken) {
+          await tryStampWithToken(data.customer.phone, scannedToken);
+        } else {
+          setStatusMsg({ type: "ok", text: data.message });
+        }
+      } else {
+        setStatusMsg({ type: "err", text: data.error || "שגיאה בהרשמה" });
+      }
+    } finally {
+      setRegistering(false);
     }
   }
 
@@ -291,8 +323,7 @@ function CardContent() {
           {!customer ? (
             <form onSubmit={handleRegister} className="space-y-4 py-2">
               <div className="p-3.5 rounded-2xl bg-zinc-900/80 border border-zinc-800 text-xs text-zinc-300 leading-relaxed">
-                הצטרף למועדון של <strong className="text-white">{shop.name}</strong> וקבל
-                חותמת מתנה ראשונה מיד. אחרי {shop.totalStamps} תספורות:{" "}
+                הצטרף למועדון של <strong className="text-white">{shop.name}</strong> (או הזן את המספר שלך כדי להתחבר לכרטיס קיים). אחרי {shop.totalStamps} תספורות:{" "}
                 <strong style={{ color: accent }}>{shop.finalReward}</strong>.
               </div>
 
@@ -322,10 +353,11 @@ function CardContent() {
 
               <button
                 type="submit"
-                className="w-full py-3.5 rounded-2xl font-bold text-zinc-950 text-sm transition cursor-pointer"
+                disabled={registering}
+                className="w-full py-3.5 rounded-2xl font-bold text-zinc-950 text-sm transition cursor-pointer disabled:opacity-60"
                 style={{ backgroundColor: accent }}
               >
-                הוצא כרטיס VIP + חותמת מתנה
+                {registering ? "מתחבר..." : "הוצא כרטיס VIP / התחבר"}
               </button>
             </form>
           ) : (

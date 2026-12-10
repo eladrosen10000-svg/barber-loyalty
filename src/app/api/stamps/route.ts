@@ -5,6 +5,8 @@ import {
   getShopBySlug,
   getCustomerByPhone,
   registerCustomer,
+  updateCustomer,
+  deleteCustomer,
   addStampToCustomer,
   verifyStationToken,
 } from "@/lib/db";
@@ -39,21 +41,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "המספרה לא נמצאה" }, { status: 404 });
   }
 
-  // 1. הרשמת לקוח חדש (ומעניק חותמת פתיחה 1)
+  // 1. הרשמה או התחברות אוטומטית לפי מספר טלפון קיים
   if (action === "register") {
     const { name, phone } = body;
     if (!name || !phone) {
       return NextResponse.json({ error: "יש למלא שם ומספר טלפון" }, { status: 400 });
     }
-    const customer = await registerCustomer(slug, name, phone);
+    const { customer, isNew } = await registerCustomer(slug, name, phone);
     return NextResponse.json({
       success: true,
-      message: "הכרטיס נוצר בהצלחה! קיבלת חותמת מתנה ראשונה.",
+      message: isNew
+        ? "הכרטיס נוצר בהצלחה! קיבלת חותמת מתנה ראשונה."
+        : `ברוך שובך, ${customer.name}! התחברת לכרטיסייה הקיימת שלך.`,
       customer,
     });
   }
 
-  // 2. סריקת קוד ה-QR המתחלף מעמדת הדלפק
+  // 2. סריקת קוד QR מתחלף מעמדת הדלפק
   if (action === "scan") {
     const { phone, token } = body;
     if (!phone || !token) {
@@ -92,6 +96,31 @@ export async function POST(req: NextRequest) {
       redeemFinal: Boolean(redeemFinal),
     });
     return NextResponse.json(result, { status: result.success ? 200 : 400 });
+  }
+
+  // 4. עריכת פרטי לקוח מהדשבורד
+  if (action === "update") {
+    const { userId } = await auth();
+    if (!userId) {
+      return NextResponse.json({ error: "אין הרשאה" }, { status: 401 });
+    }
+    const { customerId, name, phone, stamps } = body;
+    const updated = await updateCustomer(slug, customerId, { name, phone, stamps: Number(stamps) });
+    if (!updated) {
+      return NextResponse.json({ error: "הלקוח לא נמצא" }, { status: 404 });
+    }
+    return NextResponse.json({ success: true, customer: updated });
+  }
+
+  // 5. מחיקת לקוח מהדשבורד
+  if (action === "delete") {
+    const { userId } = await auth();
+    if (!userId) {
+      return NextResponse.json({ error: "אין הרשאה" }, { status: 401 });
+    }
+    const { customerId } = body;
+    await deleteCustomer(slug, customerId);
+    return NextResponse.json({ success: true });
   }
 
   return NextResponse.json({ error: "פעולה לא מוכרת" }, { status: 400 });

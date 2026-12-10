@@ -20,6 +20,8 @@ import {
   UserPlus,
   X,
   BellRing,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 
 interface Shop {
@@ -69,6 +71,9 @@ export default function DashboardPage() {
   const [newTeamEmail, setNewTeamEmail] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const [pushStatus, setPushStatus] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({ name: "", phone: "", stamps: 0 });
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   async function loadDashboard() {
     const res = await fetch("/api/shop");
@@ -166,6 +171,39 @@ export default function DashboardPage() {
         redeemFinal,
       }),
     });
+    loadDashboard();
+  }
+
+  async function handleSaveCustomerEdit(customerId: string) {
+    if (!shop) return;
+    await fetch("/api/stamps", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update",
+        slug: shop.slug,
+        customerId,
+        name: editForm.name,
+        phone: editForm.phone,
+        stamps: editForm.stamps,
+      }),
+    });
+    setEditingId(null);
+    loadDashboard();
+  }
+
+  async function handleDeleteCustomer(customerId: string) {
+    if (!shop) return;
+    await fetch("/api/stamps", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "delete",
+        slug: shop.slug,
+        customerId,
+      }),
+    });
+    setConfirmDeleteId(null);
     loadDashboard();
   }
 
@@ -331,69 +369,163 @@ export default function DashboardPage() {
                   const days = c.cadence?.daysSinceLast ?? getDaysSince(c.lastVisitAt);
                   const isOverdue = c.cadence?.isDue ?? days >= shop.reminderDays;
                   const readyForFinal = c.stamps >= shop.totalStamps;
+                  const isEditing = editingId === c.id;
+                  const isConfirmingDelete = confirmDeleteId === c.id;
 
                   return (
                     <div
                       key={c.id}
-                      className="p-4 rounded-2xl bg-zinc-900/70 border border-zinc-800 flex flex-wrap items-center justify-between gap-4"
+                      className="p-4 rounded-2xl bg-zinc-900/70 border border-zinc-800 space-y-3"
                     >
-                      <div className="space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-base">{c.name}</span>
+                            <span className="text-xs text-zinc-400">{c.phone}</span>
+                            {c.hasPush && (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-medium">
+                                התראות פעילות
+                              </span>
+                            )}
+                            {c.cadence?.isPersonal && (
+                              <span className="px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300 text-[11px]">
+                                קצב אישי: כל {c.cadence.cycleDays} יום
+                              </span>
+                            )}
+                            {isOverdue && (
+                              <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400 text-xs font-semibold flex items-center gap-1">
+                                <Clock className="w-3 h-3" />
+                                לא ביקר {days} ימים
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-zinc-400">
+                            חותמות: <strong className="text-white">{c.stamps}/{shop.totalStamps}</strong> · סה״כ ביקורים: {c.totalVisits}
+                          </p>
+                        </div>
+
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-bold text-base">{c.name}</span>
-                          <span className="text-xs text-zinc-400">{c.phone}</span>
-                          {c.hasPush && (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-medium">
-                              התראות פעילות
-                            </span>
-                          )}
-                          {c.cadence?.isPersonal && (
-                            <span className="px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300 text-[11px]">
-                              קצב אישי: כל {c.cadence.cycleDays} יום
-                            </span>
-                          )}
                           {isOverdue && (
-                            <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400 text-xs font-semibold flex items-center gap-1">
-                              <Clock className="w-3 h-3" />
-                              לא ביקר {days} ימים
-                            </span>
+                            <a
+                              href={buildWhatsAppLink(c)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition"
+                            >
+                              <MessageCircle className="w-4 h-4" />
+                              שלח תזכורת בווטסאפ
+                            </a>
+                          )}
+
+                          {readyForFinal ? (
+                            <button
+                              onClick={() => handleManualStamp(c.id, true)}
+                              className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                            >
+                              <Gift className="w-4 h-4" />
+                              ממש פרס גדול
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => handleManualStamp(c.id, false)}
+                              className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+                            >
+                              <Plus className="w-4 h-4" />
+                              תן חותמת
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            title="עריכת לקוח"
+                            onClick={() => {
+                              setEditingId(isEditing ? null : c.id);
+                              setEditForm({ name: c.name, phone: c.phone, stamps: c.stamps });
+                            }}
+                            className="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition cursor-pointer"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+
+                          {isConfirmingDelete ? (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteCustomer(c.id)}
+                                className="px-2.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
+                              >
+                                מחק סופית
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2.5 py-2 rounded-xl bg-zinc-800 text-zinc-300 text-xs cursor-pointer"
+                              >
+                                ביטול
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              title="מחק לקוח"
+                              onClick={() => setConfirmDeleteId(c.id)}
+                              className="p-2 rounded-xl bg-zinc-800 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 transition cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           )}
                         </div>
-                        <p className="text-xs text-zinc-400">
-                          חותמות: <strong className="text-white">{c.stamps}/{shop.totalStamps}</strong> · סה״כ ביקורים: {c.totalVisits}
-                        </p>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        {isOverdue && (
-                          <a
-                            href={buildWhatsAppLink(c)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition"
-                          >
-                            <MessageCircle className="w-4 h-4" />
-                            שלח תזכורת בווטסאפ
-                          </a>
-                        )}
-
-                        {readyForFinal ? (
-                          <button
-                            onClick={() => handleManualStamp(c.id, true)}
-                            className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
-                          >
-                            <Gift className="w-4 h-4" />
-                            ממש פרס גדול
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => handleManualStamp(c.id, false)}
-                            className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
-                          >
-                            <Plus className="w-4 h-4" />
-                            תן חותמת
-                          </button>
-                        )}
-                      </div>
+                      {isEditing && (
+                        <div className="pt-3 border-t border-zinc-800 grid sm:grid-cols-4 gap-3 items-end">
+                          <div>
+                            <label className="block text-[11px] text-zinc-400 mb-1">שם</label>
+                            <input
+                              type="text"
+                              value={editForm.name}
+                              onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                              className="w-full px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] text-zinc-400 mb-1">טלפון</label>
+                            <input
+                              type="text"
+                              value={editForm.phone}
+                              onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                              className="w-full px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] text-zinc-400 mb-1">חותמות</label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={shop.totalStamps}
+                              value={editForm.stamps}
+                              onChange={(e) => setEditForm({ ...editForm, stamps: Number(e.target.value) })}
+                              className="w-full px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs"
+                            />
+                          </div>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleSaveCustomerEdit(c.id)}
+                              className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-bold cursor-pointer"
+                            >
+                              שמור
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingId(null)}
+                              className="px-3 py-1.5 rounded-lg bg-zinc-800 text-zinc-300 text-xs cursor-pointer"
+                            >
+                              ביטול
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
