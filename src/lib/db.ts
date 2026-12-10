@@ -45,6 +45,26 @@ export interface Customer {
   createdAt: string;
 }
 
+const DEMO_SHOP: Shop = {
+  id: "shop-demo",
+  ownerClerkId: "demo",
+  teamEmails: [],
+  slug: "demo",
+  name: "CROWN & BLADE",
+  barberName: "Daniel",
+  logoUrl: "",
+  logoSize: 52,
+  accentColor: "#d97706",
+  caliUrl: "",
+  totalStamps: 10,
+  halfwayAt: 5,
+  halfwayReward: "50% הנחה לתספורת",
+  finalReward: "תספורת מלאה חינם",
+  cooldownHours: 4,
+  reminderDays: 14,
+  stationSecret: "fadeclub-demo-secret",
+};
+
 async function getD1(): Promise<D1Database> {
   const { env } = await getCloudflareContext({ async: true });
   return (env as { DB: D1Database }).DB;
@@ -92,61 +112,6 @@ function mapCustomer(row: Record<string, unknown>): Customer {
   };
 }
 
-async function ensureDemoShopSeeded(db: D1Database) {
-  const existing = await db.prepare("SELECT id FROM shops LIMIT 1").first();
-  if (existing) return;
-
-  await db
-    .prepare(
-      `INSERT INTO shops (
-        id, owner_clerk_id, team_emails, slug, name, barber_name,
-        logo_url, logo_size, accent_color, cali_url, total_stamps,
-        halfway_at, halfway_reward, final_reward, cooldown_hours,
-        reminder_days, station_secret
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .bind(
-      "shop-demo-1",
-      "demo",
-      "[]",
-      "matan-the-barber",
-      "מתן דה ברבר",
-      "מתן",
-      "",
-      52,
-      "#d97706",
-      "https://caliapp.co.il/",
-      10,
-      5,
-      "50% הנחה לתספורת",
-      "תספורת מלאה חינם",
-      4,
-      14,
-      "fadeclub-secret-key-2026"
-    )
-    .run();
-
-  const daysAgo16 = new Date(Date.now() - 16 * 24 * 60 * 60 * 1000).toISOString();
-  const daysAgo3 = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
-  const daysAgo45 = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString();
-
-  await db
-    .prepare(
-      `INSERT INTO customers (id, shop_slug, name, phone, stamps, total_visits, halfway_claimed, last_visit_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .bind("cust-1", "matan-the-barber", "יוסי לוי", "050-1234567", 4, 4, 0, daysAgo16, daysAgo45)
-    .run();
-
-  await db
-    .prepare(
-      `INSERT INTO customers (id, shop_slug, name, phone, stamps, total_visits, halfway_claimed, last_visit_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .bind("cust-2", "matan-the-barber", "איתי מזרחי", "052-7654321", 8, 8, 1, daysAgo3, daysAgo45)
-    .run();
-}
-
 export function generateStationToken(secret: string, offsetWindows = 0): string {
   const windowIndex = Math.floor(Date.now() / 20000) + offsetWindows;
   return crypto
@@ -163,8 +128,10 @@ export function verifyStationToken(secret: string, token: string): boolean {
 }
 
 export async function getShopBySlug(slug: string): Promise<Shop | null> {
+  if (slug === "demo") {
+    return DEMO_SHOP;
+  }
   const db = await getD1();
-  await ensureDemoShopSeeded(db);
   const row = await db.prepare("SELECT * FROM shops WHERE slug = ?").bind(slug).first();
   return row ? mapShop(row) : null;
 }
@@ -174,8 +141,6 @@ export async function getOrCreateShopForOwner(
   userEmail?: string
 ): Promise<Shop> {
   const db = await getD1();
-  await ensureDemoShopSeeded(db);
-
   const normalizedEmail = userEmail?.trim().toLowerCase() || "";
   const allRows = await db.prepare("SELECT * FROM shops").all();
   const shops = allRows.results.map(mapShop);
@@ -187,36 +152,22 @@ export async function getOrCreateShopForOwner(
   );
   if (existing) return existing;
 
-  const demoShop = shops.find((s) => s.ownerClerkId === "demo");
-  if (demoShop) {
-    const updatedEmails =
-      normalizedEmail && !demoShop.teamEmails.includes(normalizedEmail)
-        ? [...demoShop.teamEmails, normalizedEmail]
-        : demoShop.teamEmails;
-
-    await db
-      .prepare("UPDATE shops SET owner_clerk_id = ?, team_emails = ? WHERE id = ?")
-      .bind(ownerClerkId, JSON.stringify(updatedEmails), demoShop.id)
-      .run();
-
-    return { ...demoShop, ownerClerkId, teamEmails: updatedEmails };
-  }
-
+  const uniqueSuffix = crypto.randomBytes(3).toString("hex");
   const newShop: Shop = {
     id: `shop-${Date.now()}`,
     ownerClerkId,
     teamEmails: normalizedEmail ? [normalizedEmail] : [],
-    slug: `barber-${Date.now().toString().slice(-4)}`,
-    name: "המספרה שלי",
-    barberName: "הספר הראשי",
+    slug: `barber-${uniqueSuffix}`,
+    name: "",
+    barberName: "",
     logoUrl: "",
     logoSize: 52,
     accentColor: "#d97706",
     caliUrl: "",
     totalStamps: 10,
     halfwayAt: 5,
-    halfwayReward: "50% הנחה לתספורת",
-    finalReward: "תספורת מלאה חינם",
+    halfwayReward: "",
+    finalReward: "",
     cooldownHours: 4,
     reminderDays: 14,
     stationSecret: crypto.randomBytes(16).toString("hex"),
@@ -258,7 +209,7 @@ export async function getOrCreateShopForOwner(
 export async function updateShop(slug: string, updates: Partial<Shop>): Promise<Shop | null> {
   const db = await getD1();
   const current = await getShopBySlug(slug);
-  if (!current) return null;
+  if (!current || slug === "demo") return null;
 
   const merged: Shop = { ...current, ...updates };
   await db
@@ -292,6 +243,7 @@ export async function updateShop(slug: string, updates: Partial<Shop>): Promise<
 }
 
 export async function getCustomersByShop(shopSlug: string): Promise<Customer[]> {
+  if (shopSlug === "demo") return [];
   const db = await getD1();
   const rows = await db
     .prepare("SELECT * FROM customers WHERE shop_slug = ? ORDER BY last_visit_at DESC")

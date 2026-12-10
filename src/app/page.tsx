@@ -77,7 +77,7 @@ export default function HomePage() {
               </Show>
 
               <Link
-                href="/card/matan-the-barber"
+                href="/card/demo"
                 className="px-6 py-3.5 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 font-semibold text-base transition"
               >
                 צפייה בכרטיס לדוגמה
@@ -92,11 +92,11 @@ export default function HomePage() {
               <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-2xl bg-amber-500 text-zinc-950 flex items-center justify-center font-extrabold text-lg">
-                    מ
+                    C
                   </div>
                   <div>
-                    <h3 className="font-bold text-lg text-white">מתן דה ברבר</h3>
-                    <p className="text-xs text-zinc-400">מתן · כרטיס חבר VIP</p>
+                    <h3 className="font-bold text-lg text-white tracking-wide">CROWN &amp; BLADE</h3>
+                    <p className="text-xs text-zinc-400">Daniel · כרטיס חבר VIP</p>
                   </div>
                 </div>
                 <span className="px-3 py-1 rounded-full bg-zinc-800 text-amber-400 text-xs font-semibold">

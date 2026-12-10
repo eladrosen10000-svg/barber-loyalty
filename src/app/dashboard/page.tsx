@@ -61,15 +61,20 @@ export default function DashboardPage() {
     const res = await fetch("/api/shop");
     if (!res.ok) return;
     const data = await res.json();
-    setShop({
+    const loadedShop: Shop = {
       ...data.shop,
       logoSize: data.shop?.logoSize ?? 52,
       teamEmails: data.shop?.teamEmails ?? [],
-    });
+    };
+    setShop(loadedShop);
     setCustomers(data.customers || []);
 
-    if (data.shop?.slug) {
-      const cardUrl = `${window.location.origin}/card/${data.shop.slug}`;
+    if (!loadedShop.name) {
+      setTab("design");
+    }
+
+    if (loadedShop.slug) {
+      const cardUrl = `${window.location.origin}/card/${loadedShop.slug}`;
       const qr = await QRCode.toDataURL(cardUrl, { width: 320, margin: 2 });
       setJoinQrUrl(qr);
     }
@@ -161,7 +166,9 @@ export default function DashboardPage() {
     const bookingText = shop.caliUrl
       ? ` אפשר לקבוע תור בקלות כאן: ${shop.caliUrl}`
       : "";
-    const text = `היי ${customer.name}, כאן ${shop.barberName} מ${shop.name}! עברו כבר שבועיים מהתספורת האחרונה — הגיע הזמן לחדש את הדירוג.${bookingText}`;
+    const shopLabel = shop.name ? ` מ${shop.name}` : "";
+    const barberLabel = shop.barberName || "הספר שלך";
+    const text = `היי ${customer.name}, כאן ${barberLabel}${shopLabel}! עברו כבר שבועיים מהתספורת האחרונה — הגיע הזמן לחדש את הדירוג.${bookingText}`;
     return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`;
   }
 
@@ -186,7 +193,9 @@ export default function DashboardPage() {
               <Scissors className="w-5 h-5" />
             </div>
             <div>
-              <span className="font-bold text-base block leading-none">{shop.name}</span>
+              <span className="font-bold text-base block leading-none">
+                {shop.name || "הקמת מספרה חדשה"}
+              </span>
               <span className="text-xs text-zinc-400">ניהול מועדון לקוחות</span>
             </div>
           </div>
@@ -312,7 +321,7 @@ export default function DashboardPage() {
                             className="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition"
                           >
                             <MessageCircle className="w-4 h-4" />
-                            שלח תזכורת בוואטסאפ
+                            שלח תזכורת בווטסאפ
                           </a>
                         )}
 
@@ -347,11 +356,18 @@ export default function DashboardPage() {
             onSubmit={handleSaveSettings}
             className="max-w-2xl p-6 rounded-3xl bg-zinc-900/70 border border-zinc-800 space-y-6"
           >
+            {!shop.name && (
+              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs leading-relaxed">
+                ברוך הבא ל-FadeClub! מלא את פרטי המספרה שלך ולחץ <strong>שמור</strong> כדי להפעיל את הכרטיסייה.
+              </div>
+            )}
+
             <div className="grid sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs text-zinc-400 mb-1.5">שם המספרה</label>
                 <input
                   type="text"
+                  placeholder="לדוגמה: Crown & Blade"
                   value={shop.name}
                   onChange={(e) => setShop({ ...shop, name: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm"
@@ -361,6 +377,7 @@ export default function DashboardPage() {
                 <label className="block text-xs text-zinc-400 mb-1.5">שם הספר</label>
                 <input
                   type="text"
+                  placeholder="לדוגמה: דניאל כהן"
                   value={shop.barberName}
                   onChange={(e) => setShop({ ...shop, barberName: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm"
@@ -459,11 +476,11 @@ export default function DashboardPage() {
               </div>
               <div>
                 <label className="block text-xs text-zinc-400 mb-1.5">
-                  קישור למערכת זימון תורים (Cali / Calendly / אחר)
+                  קישור למערכת זימון תורים
                 </label>
                 <input
                   type="url"
-                  placeholder="https://..."
+                  placeholder="לדוגמה: https://caliapp.co.il/..."
                   value={shop.caliUrl}
                   onChange={(e) => setShop({ ...shop, caliUrl: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm"
@@ -489,6 +506,7 @@ export default function DashboardPage() {
                 <label className="block text-xs text-zinc-400 mb-1.5">פרס סופי</label>
                 <input
                   type="text"
+                  placeholder="לדוגמה: תספורת מלאה חינם"
                   value={shop.finalReward}
                   onChange={(e) => setShop({ ...shop, finalReward: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm"
@@ -512,6 +530,7 @@ export default function DashboardPage() {
                 <label className="block text-xs text-zinc-400 mb-1.5">תיאור פרס הביניים</label>
                 <input
                   type="text"
+                  placeholder="לדוגמה: 50% הנחה לתספורת"
                   value={shop.halfwayReward}
                   onChange={(e) => setShop({ ...shop, halfwayReward: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm"
@@ -536,12 +555,12 @@ export default function DashboardPage() {
             {/* ניהול צוות (Team Emails) */}
             <div className="p-4 rounded-2xl bg-zinc-950/70 border border-zinc-800 space-y-3">
               <label className="block text-xs font-semibold text-zinc-300">
-                צוות מורשה לניהול המספרה (Team Emails — הוסף כאן את המייל של מתן)
+                צוות מורשה לניהול המספרה (הוסף אימייל של שותף או ספר נוסף)
               </label>
               <div className="flex gap-2">
                 <input
                   type="email"
-                  placeholder="matan@gmail.com"
+                  placeholder="לדוגמה: partner@gmail.com"
                   value={newTeamEmail}
                   onChange={(e) => setNewTeamEmail(e.target.value)}
                   className="flex-1 px-3.5 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-sm"
