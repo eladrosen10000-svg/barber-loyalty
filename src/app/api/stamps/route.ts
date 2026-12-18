@@ -88,6 +88,27 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(result, { status: result.success ? 200 : 400 });
   }
 
+  if (action === "nfc_scan") {
+    const { phone, nfc } = body;
+    if (!phone || nfc !== "1") {
+      return NextResponse.json({ error: "בקשת NFC לא תקינה" }, { status: 400 });
+    }
+
+    const customer = await getCustomerByPhone(slug, phone);
+    if (!customer) {
+      return NextResponse.json(
+        { success: false, message: "לא נמצאה כרטיסייה למספר זה. הירשם קודם." },
+        { status: 404 }
+      );
+    }
+
+    const result = await addStampToCustomer(slug, customer.id);
+    if (result.success && result.customer && typeof result.previousStamps === "number") {
+      await sendMilestonePushIfReached(shop, result.customer, result.previousStamps);
+    }
+    return NextResponse.json(result, { status: result.success ? 200 : 400 });
+  }
+
   if (action === "manual") {
     const { userId } = await auth();
     if (!userId) {

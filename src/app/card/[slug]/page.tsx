@@ -1,7 +1,7 @@
 // src/app/card/[slug]/page.tsx
 "use client";
 
-import { Suspense, useEffect, useState, useCallback } from "react";
+import { Suspense, useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import {
   Scissors,
@@ -93,6 +93,8 @@ function CardContent() {
   const searchParams = useSearchParams();
   const slug = params.slug;
   const scannedToken = searchParams.get("token");
+  const nfcParam = searchParams.get("nfc");
+  const nfcHandledRef = useRef(false);
 
   const [shop, setShop] = useState<ShopPublic | null>(null);
   const [vapidPublicKey, setVapidPublicKey] = useState("");
@@ -130,6 +132,29 @@ function CardContent() {
         type: res.ok && data.success ? "ok" : "err",
         text: data.message || "אירעה שגיאה בסריקה",
       });
+    },
+    [slug]
+  );
+
+  const tryStampWithNfc = useCallback(
+    async (phone: string, nfc: string) => {
+      const res = await fetch("/api/stamps", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "nfc_scan", slug, phone, nfc }),
+      });
+      const data = await res.json();
+      if (data.customer) setCustomer(data.customer);
+      setStatusMsg({
+        type: res.ok && data.success ? "ok" : "err",
+        text: data.message || "אירעה שגיאה בהצמדת ה-NFC",
+      });
+
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("nfc")) {
+        url.searchParams.delete("nfc");
+        window.history.replaceState({}, "", url.pathname + url.search);
+      }
     },
     [slug]
   );
@@ -187,6 +212,9 @@ function CardContent() {
             setCustomer(custData.customer);
             if (scannedToken) {
               await tryStampWithToken(savedPhone, scannedToken);
+            } else if (nfcParam === "1" && !nfcHandledRef.current) {
+              nfcHandledRef.current = true;
+              await tryStampWithNfc(savedPhone, nfcParam);
             }
           }
         }
@@ -200,7 +228,7 @@ function CardContent() {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
       window.removeEventListener("appinstalled", handleAppInstalled);
     };
-  }, [slug, storageKey, scannedToken, tryStampWithToken]);
+  }, [slug, storageKey, scannedToken, nfcParam, tryStampWithToken, tryStampWithNfc]);
 
   async function handleAutoInstall() {
     if (isIOS) {
@@ -329,6 +357,9 @@ function CardContent() {
         setCustomer(data.customer);
         if (scannedToken) {
           await tryStampWithToken(data.customer.phone, scannedToken);
+        } else if (nfcParam === "1") {
+          nfcHandledRef.current = true;
+          await tryStampWithNfc(data.customer.phone, nfcParam);
         } else {
           setStatusMsg({ type: "ok", text: data.message });
         }
